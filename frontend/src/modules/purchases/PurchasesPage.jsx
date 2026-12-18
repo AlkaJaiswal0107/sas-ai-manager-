@@ -5,7 +5,6 @@ import {
   Eye,
   PackageCheck,
   Plus,
-  RotateCcw,
 } from 'lucide-react';
 import { INITIAL_SUPPLIERS } from '@/mock-data/suppliers';
 import {
@@ -23,9 +22,13 @@ import {
 } from '@/components/ui';
 import { ReusableTable } from '@/components/tables/ReusableTable';
 import { formatINR } from '@/utils/formatters';
+import PurchaseInvoicesWorkspace from './PurchaseInvoicesWorkspace';
+import PurchaseReturnsWorkspace from './PurchaseReturnsWorkspace';
 
 export default function PurchasesPage() {
-  const [activeTab, setActiveTab] = useState('pos');
+  const [activeTab, setActiveTab] = useState('invoices');
+  const [startNewPurchase, setStartNewPurchase] = useState(false);
+  const [returnInvoiceId, setReturnInvoiceId] = useState('');
   const [suppliers, setSuppliers] = useState(INITIAL_SUPPLIERS);
   const [orders, setOrders] = useState(INITIAL_PURCHASE_ORDERS);
   const [supplierInvoices, setSupplierInvoices] = useState(INITIAL_SUPPLIER_INVOICES);
@@ -54,9 +57,11 @@ export default function PurchasesPage() {
   const [supModalOpen, setSupModalOpen] = useState(false);
   const [supForm, setSupForm] = useState({
     name: '',
+    companyName: '',
     contactPerson: '',
     phone: '',
     email: '',
+    gstin: '',
     address: '',
     openingBalance: 0,
   });
@@ -169,9 +174,11 @@ export default function PurchasesPage() {
     setSupModalOpen(false);
     setSupForm({
       name: '',
+      companyName: '',
       contactPerson: '',
       phone: '',
       email: '',
+      gstin: '',
       address: '',
       openingBalance: 0,
     });
@@ -196,12 +203,21 @@ export default function PurchasesPage() {
     setSettlementAmount('');
   };
 
-  const handleSettleInvoice = (invId) => {
+  const handleSettleInvoice = (invId, amount, details = {}) => {
+    const selectedInvoice = supplierInvoices.find((inv) => inv.id === invId);
+    if (!selectedInvoice || !Number.isFinite(Number(amount)) || Number(amount) <= 0) return;
+    const payment = Math.min(Number(amount), Math.max(0, selectedInvoice.amount - selectedInvoice.paid));
+    const nextPaid = Math.min(selectedInvoice.amount, selectedInvoice.paid + payment);
     setSupplierInvoices((prev) =>
       prev.map((inv) =>
-        inv.id === invId ? { ...inv, paid: inv.amount, status: 'Settled' } : inv
+        inv.id === invId ? { ...inv, paid: nextPaid, status: nextPaid >= inv.amount ? 'Settled' : 'Part-Settled', paymentHistory: [...(inv.paymentHistory || []), { amount: payment, ...details }] } : inv
       )
     );
+    if (selectedInvoice) {
+      setSuppliers((prev) => prev.map((supplier) => supplier.name === selectedInvoice.supplierName
+        ? { ...supplier, outstandingBalance: Math.max(0, supplier.outstandingBalance - payment) }
+        : supplier));
+    }
   };
 
   const filteredSuppliers = suppliers.filter((s) => {
@@ -217,26 +233,26 @@ export default function PurchasesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Purchases & Suppliers"
-        subtitle="Manage vendors, purchase orders, partial goods receipts, supplier invoices, and manual settlements."
+        subtitle={activeTab === 'invoices' ? 'Record supplier invoices directly—purchase orders are optional.' : activeTab === 'returns' ? 'Start a return from its original supplier invoice.' : activeTab === 'suppliers' ? 'Keep supplier contact details and balances easy to find.' : 'Purchase orders are optional; use them when approval or planned receiving is useful.'}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {reminderNotice && <StatusBadge tone="success">{reminderNotice}</StatusBadge>}
-            <ReusableButton size="sm" variant="secondary" icon={Plus} onClick={() => setSupModalOpen(true)}>
-              Add Supplier
-            </ReusableButton>
-            <ReusableButton size="sm" variant="primary" icon={Plus} onClick={() => setPoModalOpen(true)}>
-              Create PO
-            </ReusableButton>
+            {activeTab === 'suppliers' && <ReusableButton size="sm" variant="secondary" icon={Plus} onClick={() => setSupModalOpen(true)}>Add Supplier</ReusableButton>}
+            {activeTab === 'invoices' && <ReusableButton size="sm" variant="primary" icon={Plus} onClick={() => setStartNewPurchase(true)}>
+              New Purchase
+            </ReusableButton>}
+            {activeTab === 'orders' && <ReusableButton size="sm" variant="secondary" icon={Plus} onClick={() => setPoModalOpen(true)}>Create PO</ReusableButton>}
           </div>
         }
       />
 
       {/* Tabs */}
-      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1">
         {[
-          { id: 'pos', label: `Purchase Orders (${orders.length})` },
+          { id: 'invoices', label: `Purchase Invoices (${supplierInvoices.length})` },
+          { id: 'returns', label: `Purchase Returns (${returns.length})` },
           { id: 'suppliers', label: `Suppliers (${suppliers.length})` },
-          { id: 'invoices', label: 'Invoices & Purchase Returns' },
+          { id: 'orders', label: `Purchase Orders (${orders.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -253,7 +269,7 @@ export default function PurchasesPage() {
         ))}
       </div>
 
-      {activeTab === 'pos' && (
+      {activeTab === 'orders' && (
         <ReusableCard title="Purchase Orders & Goods Receipts" padding="none">
           <div className="p-4">
             <ReusableTable
@@ -270,6 +286,8 @@ export default function PurchasesPage() {
                   ),
                 },
                 { key: 'supplierName', header: 'Supplier' },
+                { key: 'date', header: 'Order Date' },
+                { key: 'dueDate', header: 'Expected Delivery' },
                 {
                   key: 'total',
                   header: 'Total',
@@ -367,11 +385,13 @@ export default function PurchasesPage() {
                   render: (r) => (
                     <div>
                       <p className="font-semibold text-navy-900">{r.name}</p>
-                      <p className="text-xs text-slate-500">{r.contactPerson} • {r.phone}</p>
+                      <p className="text-xs text-slate-500">{r.companyName || r.contactPerson} • {r.phone}</p>
                     </div>
                   ),
                 },
-                { key: 'address', header: 'Address' },
+                { key: 'gstin', header: 'GSTIN', render: (r) => r.gstin || '—' },
+                { key: 'totalPurchases', header: 'Purchases', align: 'right', render: (r) => formatINR(r.totalPurchases || 0) },
+                { key: 'status', header: 'Status', render: () => <StatusBadge tone="success">Active</StatusBadge> },
                 {
                   key: 'outstandingBalance',
                   header: 'Amount Due',
@@ -413,100 +433,41 @@ export default function PurchasesPage() {
       )}
 
       {activeTab === 'invoices' && (
-        <div className="space-y-5">
-          <ReusableCard title="Supplier Invoices & Manual Settlements" padding="none">
-            <div className="p-4">
-              <ReusableTable
-                data={supplierInvoices}
-                columns={[
-                  { key: 'id', header: 'Invoice #' },
-                  { key: 'poId', header: 'PO Ref' },
-                  { key: 'supplierName', header: 'Supplier' },
-                  { key: 'dueDate', header: 'Due Date' },
-                  {
-                    key: 'amount',
-                    header: 'Amount',
-                    align: 'right',
-                    render: (r) => formatINR(r.amount),
-                  },
-                  {
-                    key: 'paid',
-                    header: 'Settled',
-                    align: 'right',
-                    render: (r) => formatINR(r.paid),
-                  },
-                  {
-                    key: 'status',
-                    header: 'Status',
-                    render: (r) => (
-                      <StatusBadge tone={r.status === 'Settled' ? 'success' : 'warning'} dot>
-                        {r.status}
-                      </StatusBadge>
-                    ),
-                  },
-                  {
-                    key: 'action',
-                    header: 'Action',
-                    align: 'right',
-                    render: (r) =>
-                      r.status !== 'Settled' && (
-                        <ReusableButton size="sm" variant="secondary" onClick={() => handleSettleInvoice(r.id)}>
-                          Record Settlement
-                        </ReusableButton>
-                      ),
-                  },
-                ]}
-              />
-            </div>
-          </ReusableCard>
-
-          <ReusableCard
-            title="Purchase Returns"
-            padding="none"
-            actions={
-              <ReusableButton
-                size="sm"
-                variant="secondary"
-                icon={RotateCcw}
-                onClick={() =>
-                  setReturns((prev) => [
-                    {
-                      id: `PRET-0${prev.length + 1}`,
-                      poId: 'PO-104',
-                      supplierName: 'Ambala Agro Distributors',
-                      productName: 'Basmati Rice 5kg',
-                      qty: 1,
-                      reason: 'Torn sack on inspection',
-                      date: new Date().toISOString().slice(0, 10),
-                      creditNote: '₹460',
-                    },
-                    ...prev,
-                  ])
-                }
-              >
-                Log Sample Return
-              </ReusableButton>
-            }
-          >
-            <div className="p-4">
-              <ReusableTable
-                data={returns}
-                columns={[
-                  { key: 'id', header: 'Return #' },
-                  { key: 'poId', header: 'PO Ref' },
-                  { key: 'supplierName', header: 'Supplier' },
-                  { key: 'productName', header: 'Product' },
-                  { key: 'qty', header: 'Qty', align: 'right' },
-                  { key: 'reason', header: 'Reason' },
-                  { key: 'creditNote', header: 'Credit Note', align: 'right' },
-                ]}
-              />
-            </div>
-          </ReusableCard>
-        </div>
+        <PurchaseInvoicesWorkspace
+          invoices={supplierInvoices}
+          suppliers={suppliers}
+          products={stockPreview}
+          startNew={startNewPurchase}
+          onStartConsumed={() => setStartNewPurchase(false)}
+          onAddSupplier={() => setSupModalOpen(true)}
+          onRecordPayment={handleSettleInvoice}
+          onCreateReturn={(invoiceId) => { setReturnInvoiceId(invoiceId); setActiveTab('returns'); }}
+          onSave={(invoice) => {
+            setSupplierInvoices((prev) => [invoice, ...prev]);
+            setSuppliers((prev) => prev.map((supplier) => supplier.id === invoice.supplierId
+              ? { ...supplier, totalPurchases: (supplier.totalPurchases || 0) + invoice.amount, outstandingBalance: (supplier.outstandingBalance || 0) + (invoice.amount - invoice.paid) }
+              : supplier));
+            setReminderNotice(`Purchase ${invoice.id} added to this frontend demo.`);
+            setTimeout(() => setReminderNotice(''), 3500);
+          }}
+        />
       )}
 
-      {/* Create PO Modal */}
+      {activeTab === 'returns' && (
+        <PurchaseReturnsWorkspace
+          invoices={supplierInvoices}
+          orders={orders}
+          returns={returns}
+          initialInvoiceId={returnInvoiceId}
+          onConfirm={(purchaseReturn) => {
+            setReturns((prev) => [purchaseReturn, ...prev]);
+            setReminderNotice(`Return ${purchaseReturn.id} recorded in this frontend demo only.`);
+            setTimeout(() => setReminderNotice(''), 3500);
+          }}
+        />
+      )}
+
+            {/* Create PO Modal */}
       <Modal
         isOpen={poModalOpen}
         onClose={() => setPoModalOpen(false)}
@@ -644,8 +605,10 @@ export default function PurchasesPage() {
         <form id="sup-form" onSubmit={handleAddSupplier} className="grid gap-3 sm:grid-cols-2 text-sm">
           <div><label className="block text-xs font-medium text-slate-700">Supplier Name *</label><input required value={supForm.name} onChange={(e) => setSupForm((p) => ({ ...p, name: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
           <div><label className="block text-xs font-medium text-slate-700">Contact Person</label><input value={supForm.contactPerson} onChange={(e) => setSupForm((p) => ({ ...p, contactPerson: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
+          <div><label className="block text-xs font-medium text-slate-700">Company Name</label><input value={supForm.companyName} onChange={(e) => setSupForm((p) => ({ ...p, companyName: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
           <div><label className="block text-xs font-medium text-slate-700">Phone</label><input value={supForm.phone} onChange={(e) => setSupForm((p) => ({ ...p, phone: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
           <div><label className="block text-xs font-medium text-slate-700">Email</label><input value={supForm.email} onChange={(e) => setSupForm((p) => ({ ...p, email: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
+          <div><label className="block text-xs font-medium text-slate-700">GSTIN</label><input value={supForm.gstin} onChange={(e) => setSupForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
           <div className="sm:col-span-2"><label className="block text-xs font-medium text-slate-700">Address</label><input value={supForm.address} onChange={(e) => setSupForm((p) => ({ ...p, address: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
           <div><label className="block text-xs font-medium text-slate-700">Opening Balance (₹)</label><input type="number" min={0} value={supForm.openingBalance} onChange={(e) => setSupForm((p) => ({ ...p, openingBalance: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" /></div>
         </form>
@@ -660,6 +623,7 @@ export default function PurchasesPage() {
       >
         {viewSupplier && (
           <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 p-3 text-xs"><div><span className="block text-slate-500">Company</span><strong>{viewSupplier.companyName || viewSupplier.name}</strong></div><div><span className="block text-slate-500">GSTIN</span><strong>{viewSupplier.gstin || 'Not provided'}</strong></div><div className="col-span-2"><span className="block text-slate-500">Address</span><strong>{viewSupplier.address || 'Not provided'}</strong></div><div><span className="block text-slate-500">Phone</span><strong>{viewSupplier.phone || 'Not provided'}</strong></div><div><span className="block text-slate-500">Email</span><strong>{viewSupplier.email || 'Not provided'}</strong></div></div>
             <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
               <div><p className="text-xs text-slate-500">Outstanding Due</p><p className="text-lg font-bold text-rose-700">{formatINR(viewSupplier.outstandingBalance)}</p></div>
               <div><p className="text-xs text-slate-500">Due Date</p><p className="font-semibold text-navy-900">{viewSupplier.dueDate}</p></div>
@@ -678,6 +642,7 @@ export default function PurchasesPage() {
                 <ReusableButton type="submit" size="sm" variant="accent">Record Settlement</ReusableButton>
               </form>
             )}
+            <div className="space-y-2"><p className="text-xs font-semibold text-slate-600">Purchase history</p>{supplierInvoices.filter((inv) => inv.supplierName === viewSupplier.name).length ? supplierInvoices.filter((inv) => inv.supplierName === viewSupplier.name).map((inv) => <div key={inv.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"><span>{inv.id} · {inv.date}</span><span className="font-semibold">{formatINR(inv.amount)} · due {formatINR(Math.max(0, inv.amount - inv.paid))}</span></div>) : <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No supplier invoices recorded yet.</p>}</div>
           </div>
         )}
       </Modal>
