@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-primary-navy: #101C50;
+  --color-secondary-navy: #293B83;
+  --color-primary-indigo: #7770E8;
+  --color-soft-lavender: #E9E8FF;
+  --color-page: #F5F4FA;
+  --color-secondary-bg: #F0EFF7;
+  --color-card: #FFFFFF;
+  --color-text: #30364B;
+  --color-text-secondary: #73788B;
+  --color-border: #DDE0EA;
+  --color-success: #159B75;
+  --color-warning: #E6A23C;
+  --color-danger: #DC5B65;
+  --color-information: #4776D0;
+}
+
 @layer base {
   html,
   body,
@@ -10,8 +27,33 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-lavender-50 text-slate-800 antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  :focus-visible {
+    outline: 2px solid #7770E8;
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    color: #101C50;
+    background: #E9E8FF;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea {
+    @apply border-slate-300 rounded-lg;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+  textarea:focus {
+    @apply border-indigo-500 ring-2 ring-indigo-500/20 outline-none;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: #7770E8;
   }
 }
 

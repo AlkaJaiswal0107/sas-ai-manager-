@@ -2,20 +2,20 @@ import { cn } from '@/utils/cn';
 
 const TONE_CLASSES = {
   neutral: 'bg-slate-100 text-slate-700 border-slate-200',
-  primary: 'bg-navy-50 text-navy-800 border-navy-200',
-  success: 'bg-teal-50 text-teal-800 border-teal-200',
-  warning: 'bg-amber-50 text-amber-800 border-amber-200',
-  danger: 'bg-rose-50 text-rose-800 border-rose-200',
-  info: 'bg-sky-50 text-sky-800 border-sky-200',
+  primary: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  success: 'bg-success-50 text-success-800 border-success-200',
+  warning: 'bg-warning-50 text-warning-800 border-warning-200',
+  danger: 'bg-danger-50 text-danger-800 border-danger-200',
+  info: 'bg-electric-50 text-electric-800 border-electric-200',
 };
 
 const DOT_CLASSES = {
   neutral: 'bg-slate-400',
-  primary: 'bg-navy-700',
-  success: 'bg-teal-600',
-  warning: 'bg-amber-500',
-  danger: 'bg-rose-600',
-  info: 'bg-sky-600',
+  primary: 'bg-indigo-500',
+  success: 'bg-success-600',
+  warning: 'bg-warning-600',
+  danger: 'bg-danger-600',
+  info: 'bg-electric-500',
 };
 
 /**

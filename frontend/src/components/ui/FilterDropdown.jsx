@@ -32,7 +32,7 @@ export function FilterDropdown({
           disabled={disabled}
           className={cn(
             'h-9 appearance-none rounded-lg border border-slate-300 bg-white pr-8 text-sm font-medium text-slate-700',
-            'focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20',
+            'focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20',
             'disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400',
             Icon ? 'pl-8' : 'pl-3',
             selectClassName
