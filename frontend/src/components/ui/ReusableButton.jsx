@@ -2,15 +2,15 @@ import { cn } from '@/utils/cn';
 
 const VARIANT_CLASSES = {
   primary:
-    'bg-navy-900 text-white hover:bg-navy-800 focus-visible:ring-navy-700 border border-transparent shadow-sm',
+    'bg-navy-900 text-white hover:bg-navy-800 focus-visible:ring-indigo-500 border border-transparent shadow-sm',
   accent:
-    'bg-teal-600 text-white hover:bg-teal-700 focus-visible:ring-teal-500 border border-transparent shadow-sm',
+    'bg-indigo-500 text-white hover:bg-indigo-600 focus-visible:ring-indigo-500 border border-transparent shadow-sm',
   secondary:
-    'bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-navy-600 border border-slate-300 shadow-sm',
+    'bg-white text-navy-900 hover:bg-lavender-50 focus-visible:ring-indigo-500 border border-navy-200 shadow-sm',
   ghost:
-    'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-navy-600 border border-transparent',
+    'bg-transparent text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:ring-indigo-500 border border-transparent',
   danger:
-    'bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500 border border-transparent shadow-sm',
+    'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500 border border-transparent shadow-sm',
 };
 
 const SIZE_CLASSES = {

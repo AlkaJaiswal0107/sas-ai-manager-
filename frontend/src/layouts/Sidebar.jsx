@@ -36,19 +36,19 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col border-r border-slate-200 bg-white">
+    <div className="flex h-full flex-col border-r border-slate-200 bg-white text-navy-900">
       {/* Brand header */}
-      <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
+      <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-white shadow-sm">
             <Layers className="h-4 w-4 text-teal-300" />
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-navy-950">
+              <p className="truncate text-sm font-semibold text-white">
                 AI Shop Manager
               </p>
-              <p className="truncate text-[11px] font-medium text-teal-700">
+              <p className="truncate text-[11px] font-medium text-indigo-600">
                 {isAdminMode ? 'Super Admin Console' : 'Business Workspace'}
               </p>
             </div>
@@ -60,7 +60,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
           type="button"
           onClick={() => setSidebarCollapsed((prev) => !prev)}
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-navy-900"
+          className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-indigo-50 hover:text-navy-900"
         >
           {sidebarCollapsed ? (
             <ChevronRight className="h-4 w-4" />
@@ -74,7 +74,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation"
-          className="inline-flex lg:hidden h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-navy-900"
+          className="inline-flex lg:hidden h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-indigo-50 hover:text-navy-900"
         >
           <X className="h-4 w-4" />
         </button>
@@ -91,7 +91,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
                 'flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
                 !isAdminMode
                   ? 'bg-white text-navy-900 shadow-sm'
-                  : 'text-slate-600 hover:text-navy-900'
+                  : 'text-slate-600 hover:bg-white hover:text-navy-900'
               )}
             >
               <Store className="h-3.5 w-3.5" />
@@ -104,7 +104,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
                 'flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
                 isAdminMode
                   ? 'bg-white text-navy-900 shadow-sm'
-                  : 'text-slate-600 hover:text-navy-900'
+                  : 'text-slate-600 hover:bg-white hover:text-navy-900'
               )}
             >
               <Shield className="h-3.5 w-3.5" />
@@ -131,8 +131,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
                 cn(
                   'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-navy-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900',
+                    ? 'bg-indigo-100 text-navy-900 shadow-sm'
+                    : 'text-slate-600 hover:bg-indigo-50 hover:text-navy-900',
                   sidebarCollapsed && 'justify-center px-2'
                 )
               }
@@ -143,8 +143,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
                     className={cn(
                       'h-4 w-4 shrink-0',
                       isActive
-                        ? 'text-teal-300'
-                        : 'text-slate-400 group-hover:text-navy-800'
+                        ? 'text-indigo-600'
+                        : 'text-slate-400 group-hover:text-indigo-600'
                     )}
                   />
                   {!sidebarCollapsed && (
@@ -167,13 +167,13 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
             cn(
               'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors',
               isActive
-                ? 'border-teal-600 bg-teal-50 text-teal-800'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-navy-900',
+                ? 'border-indigo-200 bg-indigo-50 text-navy-900'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:text-navy-900',
               sidebarCollapsed && 'justify-center px-2'
             )
           }
         >
-          <Store className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+          <Store className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
           {!sidebarCollapsed && <span>Tenant Onboarding</span>}
         </NavLink>
       </div>

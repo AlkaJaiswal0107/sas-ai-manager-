@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { MainLayout } from '@/layouts/MainLayout';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ReusableButton } from '@/components/ui/ReusableButton';
+import LoginPage from '@/modules/auth/LoginPage';
 
 // Developer 1 — Core Platform, Admin, Onboarding & Operations
 const AdminOverviewPage = lazy(() => import('@/modules/admin/AdminOverviewPage'));
@@ -35,9 +36,9 @@ const CategoriesPage = lazy(() => import('@/modules/categories/CategoriesPage'))
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<Navigate to="/login" replace />} />
       <Route element={<MainLayout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-
         {/* Business Workspace Routes */}
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/sales" element={<SalesPage />} />

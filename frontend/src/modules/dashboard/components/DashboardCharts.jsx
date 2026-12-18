@@ -31,19 +31,19 @@ export function DashboardCharts({ salesTrend = [], branchComparison = [] }) {
             <AreaChart data={salesTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#102a43" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#102a43" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="#101C50" stopOpacity={0.22} />
+                  <stop offset="95%" stopColor="#101C50" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#DDE0EA" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#73788B' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#73788B' }} />
               <Tooltip formatter={(val) => formatINR(Number(val))} />
               <Area
                 type="monotone"
                 dataKey="sales"
                 name="Sales"
-                stroke="#102a43"
+                stroke="#101C50"
                 strokeWidth={2}
                 fill="url(#salesFill)"
               />
@@ -60,11 +60,11 @@ export function DashboardCharts({ salesTrend = [], branchComparison = [] }) {
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={branchComparison} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="branch" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#DDE0EA" />
+              <XAxis dataKey="branch" tick={{ fontSize: 11, fill: '#73788B' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#73788B' }} />
               <Tooltip formatter={(val) => formatINR(Number(val))} />
-              <Bar dataKey="sales" name="Revenue" fill="#27ab83" radius={[4, 4, 0, 0]} barSize={44} />
+              <Bar dataKey="sales" name="Revenue" fill="#7770E8" radius={[4, 4, 0, 0]} barSize={44} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -78,13 +78,13 @@ export function DashboardCharts({ salesTrend = [], branchComparison = [] }) {
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={salesTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#DDE0EA" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#73788B' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#73788B' }} />
               <Tooltip formatter={(val) => formatINR(Number(val))} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="sales" name="Sales" fill="#102a43" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="expenses" name="Expenses" fill="#9fb3c8" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="sales" name="Sales" fill="#101C50" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="expenses" name="Expenses" fill="#9993ED" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -98,17 +98,17 @@ export function DashboardCharts({ salesTrend = [], branchComparison = [] }) {
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={salesTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#DDE0EA" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#73788B' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#73788B' }} />
               <Tooltip />
               <Line
                 type="monotone"
                 dataKey="orders"
                 name="Orders"
-                stroke="#199473"
+                stroke="#159B75"
                 strokeWidth={2.5}
-                dot={{ r: 3.5, fill: '#199473' }}
+                dot={{ r: 3.5, fill: '#159B75' }}
               />
             </LineChart>
           </ResponsiveContainer>
