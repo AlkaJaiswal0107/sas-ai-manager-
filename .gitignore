@@ -1,0 +1,8 @@
+node_modules
+frontend/node_modules
+dist
+frontend/dist
+dist-ssr
+frontend/dist-ssr
+*.local
+.DS_Store
