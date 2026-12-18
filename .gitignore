@@ -1,8 +1,10 @@
-node_modules
-frontend/node_modules
-dist
-frontend/dist
-dist-ssr
-frontend/dist-ssr
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+.vite/
+**/.vite/
 *.local
 .DS_Store
+
