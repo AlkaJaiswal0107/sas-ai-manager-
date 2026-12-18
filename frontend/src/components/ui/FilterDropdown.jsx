@@ -12,13 +12,14 @@ export function FilterDropdown({
   placeholder,
   icon: Icon,
   className,
+  labelClassName,
   selectClassName,
   disabled = false,
 }) {
   return (
     <div className={cn('inline-flex items-center gap-2', className)}>
       {label && (
-        <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
+        <span className={cn('text-xs font-medium text-slate-500 whitespace-nowrap', labelClassName)}>
           {label}
         </span>
       )}
@@ -27,6 +28,7 @@ export function FilterDropdown({
           <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
         )}
         <select
+          aria-label={label}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
           disabled={disabled}

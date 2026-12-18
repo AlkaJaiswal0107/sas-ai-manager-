@@ -26,7 +26,7 @@ import {
 export const BUSINESS_NAVIGATION = [
   {
     id: 'overview',
-    label: 'Overview',
+    label: 'Dashboard',
     path: '/dashboard',
     icon: LayoutDashboard,
     owner: 'Developer 1',
@@ -50,7 +50,7 @@ export const BUSINESS_NAVIGATION = [
   },
   {
     id: 'purchases',
-    label: 'Purchases',
+    label: 'Purchases & Suppliers',
     path: '/purchases',
     icon: Truck,
     owner: 'Developer 1',
