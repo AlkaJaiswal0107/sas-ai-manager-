@@ -52,32 +52,40 @@ export default function AdminOverviewPage() {
 
     return [
       {
+        key: 'total',
         label: 'Total Businesses',
         value: total,
         hint: 'Configured tenants',
         icon: Building2,
         tone: 'text-navy-800 bg-navy-50',
+        to: '/admin/businesses',
       },
       {
+        key: 'trials',
         label: 'Active Trials',
         value: trials,
         hint: '14-day evaluation',
         icon: Clock,
         tone: 'text-sky-700 bg-sky-50',
+        to: '/admin/businesses?status=Trial',
       },
       {
+        key: 'paidPro',
         label: 'Paid / Pro Businesses',
         value: paidPro,
         hint: 'Manual billing tracked',
         icon: Crown,
         tone: 'text-teal-700 bg-teal-50',
+        to: '/admin/subscriptions',
       },
       {
+        key: 'aiAlerts',
         label: 'AI Alerts',
         value: aiAlerts,
         hint: '≥ 85% monthly quota used',
         icon: AlertTriangle,
         tone: 'text-amber-700 bg-amber-50',
+        to: '/admin/ai-credits',
       },
     ];
   }, [businesses]);
@@ -234,22 +242,33 @@ export default function AdminOverviewPage() {
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <ReusableCard key={kpi.label} padding="md" hoverable>
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
-                  <p className="mt-1.5 text-2xl font-bold text-navy-950">
-                    {kpi.value}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">{kpi.hint}</p>
+            <button
+              key={kpi.key}
+              type="button"
+              onClick={() => navigate(kpi.to)}
+              className="w-full text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            >
+              <ReusableCard
+                padding="md"
+                hoverable
+                className="cursor-pointer transition-colors hover:border-teal-400"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-navy-950">
+                      {kpi.value}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{kpi.hint}</p>
+                  </div>
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${kpi.tone}`}
+                  >
+                    <Icon className="h-5 w-5" />
+                  </div>
                 </div>
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg ${kpi.tone}`}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
-              </div>
-            </ReusableCard>
+              </ReusableCard>
+            </button>
           );
         })}
       </div>

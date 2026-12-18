@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Edit3, Eye, Plus, ShieldAlert } from 'lucide-react';
 import {
   INITIAL_BUSINESSES,
@@ -26,9 +27,10 @@ const STATUS_TONE = {
 const PAGE_SIZE = 6;
 
 export default function AdminBusinessesPage() {
+  const [searchParams] = useSearchParams();
   const [businesses, setBusinesses] = useState(INITIAL_BUSINESSES);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [planFilter, setPlanFilter] = useState('');
   const [page, setPage] = useState(1);

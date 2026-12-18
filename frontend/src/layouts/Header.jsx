@@ -1,23 +1,26 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Building2,
   Calendar,
   ChevronDown,
   GitBranch,
+  LogOut,
   Menu,
   UserCircle2,
 } from 'lucide-react';
 import { useWorkspace } from '@/app/AppProviders';
 import { BUSINESS_NAVIGATION } from '@/app/navigation';
 import { FilterDropdown } from '@/components/ui/FilterDropdown';
+import { ReusableButton } from '@/components/ui/ReusableButton';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { DASHBOARD_DATE_OPTIONS } from '@/mock-data/dashboard';
 
 /** Shared app header; business controls are scoped away from the unchanged admin header. */
 export function Header({ onOpenMobileMenu }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [openPanel, setOpenPanel] = useState('');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -119,6 +122,14 @@ export function Header({ onOpenMobileMenu }) {
           </div>
         </div>
       )}
+      <ReusableButton
+        size="sm"
+        variant="secondary"
+        icon={LogOut}
+        onClick={() => navigate('/login')}
+      >
+        Logout
+      </ReusableButton>
     </header>
   );
 }
