@@ -2,12 +2,14 @@ import {
   Building2,
   Calendar,
   GitBranch,
+  LogOut,
   Menu,
   UserCircle2,
 } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspace } from '@/app/AppProviders';
 import { FilterDropdown } from '@/components/ui/FilterDropdown';
+import { ReusableButton } from '@/components/ui/ReusableButton';
 import { StatusBadge } from '@/components/common/StatusBadge';
 
 /**
@@ -15,6 +17,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
  */
 export function Header({ onOpenMobileMenu }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     businesses,
     selectedBusiness,
@@ -115,6 +118,15 @@ export function Header({ onOpenMobileMenu }) {
             ))}
           </select>
         </div>
+
+        <ReusableButton
+          size="sm"
+          variant="secondary"
+          icon={LogOut}
+          onClick={() => navigate('/login')}
+        >
+          Logout
+        </ReusableButton>
       </div>
     </header>
   );

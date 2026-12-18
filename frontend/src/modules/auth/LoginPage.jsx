@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Layers, Phone, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Layers, Phone, Shield, ShieldCheck, Sparkles, Store } from 'lucide-react';
 import { useWorkspace } from '@/app/AppProviders';
 import { ReusableButton } from '@/components/ui/ReusableButton';
 
@@ -67,6 +67,15 @@ export default function LoginPage() {
     setOtp('');
     setNotice('');
     setError('');
+  };
+
+  const handleQuickDemoLogin = (type) => {
+    if (type === 'admin') {
+      navigate('/admin/overview');
+    } else {
+      setActiveRole('owner');
+      navigate('/dashboard');
+    }
   };
 
   return (
@@ -152,7 +161,28 @@ export default function LoginPage() {
           {notice && <p role="status" className="mt-4 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-700">{notice}</p>}
 
           <div id="demo-users" className="mt-6 border-t border-slate-100 pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Demo access · OTP {DEMO_OTP}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Quick Demo Login</p>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <ReusableButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={Store}
+                onClick={() => handleQuickDemoLogin('business')}
+              >
+                Business Demo
+              </ReusableButton>
+              <ReusableButton
+                type="button"
+                variant="primary"
+                size="sm"
+                icon={Shield}
+                onClick={() => handleQuickDemoLogin('admin')}
+              >
+                Super Admin Demo
+              </ReusableButton>
+            </div>
+            <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Demo access · OTP {DEMO_OTP}</p>
             <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-slate-500 sm:grid-cols-2">
               {Object.entries(DEMO_USERS).map(([number, demoUser]) => (
                 <li key={number}><span className="font-medium text-slate-700">{demoUser.label}:</span> {number}</li>

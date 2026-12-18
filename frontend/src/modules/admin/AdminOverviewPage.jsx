@@ -14,7 +14,6 @@ import { PageHeader, StatusBadge } from '@/components/common';
 import {
   ConfirmationDialog,
   FilterDropdown,
-  Modal,
   ReusableButton,
   ReusableCard,
   SearchInput,
@@ -40,7 +39,6 @@ export default function AdminOverviewPage() {
 
   const [viewTarget, setViewTarget] = useState(null);
   const [confirmTarget, setConfirmTarget] = useState(null);
-  const [activeKpiModal, setActiveKpiModal] = useState(null);
 
   const kpis = useMemo(() => {
     const total = businesses.length;
@@ -60,6 +58,7 @@ export default function AdminOverviewPage() {
         hint: 'Configured tenants',
         icon: Building2,
         tone: 'text-navy-800 bg-navy-50',
+        to: '/admin/businesses',
       },
       {
         key: 'trials',
@@ -68,6 +67,7 @@ export default function AdminOverviewPage() {
         hint: '14-day evaluation',
         icon: Clock,
         tone: 'text-sky-700 bg-sky-50',
+        to: '/admin/businesses?status=Trial',
       },
       {
         key: 'paidPro',
@@ -76,6 +76,7 @@ export default function AdminOverviewPage() {
         hint: 'Manual billing tracked',
         icon: Crown,
         tone: 'text-teal-700 bg-teal-50',
+        to: '/admin/subscriptions',
       },
       {
         key: 'aiAlerts',
@@ -84,6 +85,7 @@ export default function AdminOverviewPage() {
         hint: '≥ 85% monthly quota used',
         icon: AlertTriangle,
         tone: 'text-amber-700 bg-amber-50',
+        to: '/admin/ai-credits',
       },
     ];
   }, [businesses]);
@@ -243,7 +245,7 @@ export default function AdminOverviewPage() {
             <button
               key={kpi.key}
               type="button"
-              onClick={() => setActiveKpiModal(kpi)}
+              onClick={() => navigate(kpi.to)}
               className="w-full text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <ReusableCard
@@ -366,101 +368,6 @@ export default function AdminOverviewPage() {
           confirmTarget?.status === 'Suspended' ? 'Reactivate' : 'Suspend'
         }
       />
-      <Modal
-        isOpen={Boolean(activeKpiModal)}
-        onClose={() => setActiveKpiModal(null)}
-        title={activeKpiModal ? `${activeKpiModal.label} (${activeKpiModal.value})` : ''}
-        subtitle={activeKpiModal?.hint}
-        size="xl"
-        footer={
-          <ReusableButton
-            size="sm"
-            variant="secondary"
-            onClick={() => setActiveKpiModal(null)}
-          >
-            Close
-          </ReusableButton>
-        }
-      >
-        {activeKpiModal && (
-          <ReusableTable
-            data={
-              activeKpiModal.key === 'trials'
-                ? businesses.filter((b) => b.status === 'Trial')
-                : activeKpiModal.key === 'paidPro'
-                ? businesses.filter((b) => b.plan === 'Paid' || b.plan === 'Pro')
-                : activeKpiModal.key === 'aiAlerts'
-                ? businesses.filter(
-                    (b) => b.aiAssigned > 0 && b.aiConsumed / b.aiAssigned >= 0.85
-                  )
-                : businesses
-            }
-            columns={[
-              {
-                key: 'businessName',
-                header: 'Business Name',
-                render: (r) => (
-                  <div>
-                    <p className="font-semibold text-navy-900">{r.businessName}</p>
-                    <p className="text-xs text-slate-500">
-                      {r.ownerName} • {r.category}
-                    </p>
-                  </div>
-                ),
-              },
-              {
-                key: 'plan',
-                header: 'Plan',
-                render: (r) => (
-                  <StatusBadge
-                    tone={
-                      r.plan === 'Pro'
-                        ? 'primary'
-                        : r.plan === 'Paid'
-                        ? 'success'
-                        : 'neutral'
-                    }
-                  >
-                    {r.plan}
-                  </StatusBadge>
-                ),
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                render: (r) => (
-                  <StatusBadge tone={STATUS_TONE[r.status] || 'neutral'} dot>
-                    {r.status}
-                  </StatusBadge>
-                ),
-              },
-              ...(activeKpiModal.key === 'aiAlerts'
-                ? [
-                    {
-                      key: 'aiUsage',
-                      header: 'AI Quota Used',
-                      align: 'right',
-                      render: (r) => {
-                        const pct = Math.round((r.aiConsumed / r.aiAssigned) * 100);
-                        return (
-                          <StatusBadge tone={pct >= 100 ? 'danger' : 'warning'}>
-                            {r.aiConsumed} / {r.aiAssigned} ({pct}%)
-                          </StatusBadge>
-                        );
-                      },
-                    },
-                  ]
-                : [
-                    {
-                      key: 'expiryDate',
-                      header: 'Expiry Date',
-                      render: (r) => formatShortDate(r.expiryDate),
-                    },
-                  ]),
-            ]}
-          />
-        )}
-      </Modal>
     </div>
   );
 }
