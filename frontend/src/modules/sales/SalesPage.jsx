@@ -1,17 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Barcode,
   Eye,
+  Maximize2,
+  Minimize2,
   Minus,
+  Package,
   Plus,
   Receipt,
   RotateCcw,
+  Search,
   ShoppingCart,
+  Store,
   Trash2,
 } from 'lucide-react';
 import { INITIAL_PRODUCTS, PRODUCT_CATEGORIES } from '@/mock-data/products';
 import { INITIAL_INVOICES } from '@/mock-data/invoices';
-import { PageHeader, StatusBadge } from '@/components/common';
+import { INITIAL_CUSTOMERS } from '@/mock-data/customers';
+import { StatusBadge } from '@/components/common';
 import {
   FilterDropdown,
   ReusableButton,
@@ -22,9 +29,23 @@ import { ReusableTable } from '@/components/tables/ReusableTable';
 import { InvoicePreviewModal } from './components/InvoicePreviewModal';
 import { ReturnWorkflowModal } from './components/ReturnWorkflowModal';
 import { formatINR } from '@/utils/formatters';
+import { useWorkspace } from '@/app/AppProviders';
 
 export default function SalesPage() {
+  const navigate = useNavigate();
+  const {
+    selectedBusiness,
+    branches,
+    selectedBranchId,
+    activeRole,
+    rolePresets,
+  } = useWorkspace();
+  const posRef = useRef(null);
+  const searchRef = useRef(null);
   const [activeTab, setActiveTab] = useState('pos');
+  const [mobileView, setMobileView] = useState('products');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState('walk-in');
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
   const [invoices, setInvoices] = useState(INITIAL_INVOICES);
 
@@ -62,6 +83,69 @@ export default function SalesPage() {
   const [paymentFilter, setPaymentFilter] = useState('');
   const [previewInvoice, setPreviewInvoice] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
+
+  const selectedBranchName = branches.find((branch) => branch.id === selectedBranchId && branch.id !== 'all')?.name
+    || branches.find((branch) => branch.id !== 'all')?.name
+    || 'Main Branch';
+  const cashierLabel = rolePresets.find((role) => role.value === activeRole)?.label || 'Cashier';
+  const nextInvoiceNumber = `INV-${String(invoices.length + 1).padStart(3, '0')}`;
+
+  useEffect(() => {
+    const handleFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const handleKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen]);
+
+  const enterFullscreen = async () => {
+    setIsFullscreen(true);
+    if (document.documentElement.requestFullscreen) {
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        // Fixed-position counter layout remains available if browser fullscreen is denied.
+      }
+    }
+  };
+
+  const exitFullscreen = async () => {
+    setIsFullscreen(false);
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Keep the POS fixed fallback usable if exiting browser fullscreen fails.
+      }
+    }
+  };
+
+  const toggleFullscreen = () => (isFullscreen ? exitFullscreen() : enterFullscreen());
+
+  const selectCustomer = (customerId) => {
+    setSelectedCustomerId(customerId);
+    if (customerId === 'walk-in') {
+      setCustomerName('Walk-in Customer');
+      setCustomerPhone('');
+      return;
+    }
+    const customer = INITIAL_CUSTOMERS.find((entry) => entry.id === customerId);
+    if (customer) {
+      setCustomerName(customer.name);
+      setCustomerPhone(customer.phone);
+    }
+  };
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -200,7 +284,7 @@ export default function SalesPage() {
       return;
     }
 
-    const nextInvId = `INV-${String(invoices.length + 1).padStart(3, '0')}`;
+    const nextInvId = nextInvoiceNumber;
     const newInvoice = {
       id: nextInvId,
       date: new Date().toISOString().slice(0, 10),
@@ -208,7 +292,7 @@ export default function SalesPage() {
         hour: '2-digit',
         minute: '2-digit',
       }),
-      branch: 'Main Branch',
+      branch: selectedBranchName,
       customerName: customerName.trim() || 'Walk-in Customer',
       customerPhone: customerPhone.trim() || '—',
       paymentLabel,
@@ -246,6 +330,7 @@ export default function SalesPage() {
     setCart([]);
     setDiscountPercent(0);
     setPosError('');
+    setMobileView('products');
   };
 
   const handleConfirmReturn = ({ invoiceId, returnQtys, reason }) => {
@@ -358,55 +443,29 @@ export default function SalesPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Sales & Billing (POS)"
-        subtitle="Counter billing, payment label recording, invoice printing, and returns linked to original bills."
-        actions={
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-            {[
-              { id: 'pos', label: 'POS Counter' },
-              { id: 'history', label: `Bill History & Returns (${invoices.length})` },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === t.id
-                    ? 'bg-navy-900 text-white'
-                    : 'text-slate-600 hover:text-navy-900'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        }
-      />
+    <div ref={posRef} className={isFullscreen ? 'fixed inset-0 z-[100] flex flex-col overflow-hidden bg-slate-100 p-3 sm:p-5' : 'space-y-5'}>
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-lg bg-blue-50 text-blue-700"><Store size={20}/></span><div><h1 className="font-bold text-slate-900">{selectedBusiness?.name || 'AI Shop Manager'} <span className="font-medium text-slate-500">· {selectedBranchName}</span></h1><p className="text-xs text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · {cashierLabel}</p></div></div>
+        <div className="flex items-center gap-2"><div className="hidden rounded-lg border bg-slate-50 p-1 sm:flex">{[{id:'pos',label:'Counter'},{id:'history',label:`Bills & returns (${invoices.length})`}].map((tab)=><button key={tab.id} onClick={()=>setActiveTab(tab.id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${activeTab===tab.id?'bg-white text-blue-700 shadow-sm':'text-slate-600'}`}>{tab.label}</button>)}</div><button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span className="hidden sm:inline">{isFullscreen?'Exit fullscreen':'Full screen'}</span></button><button onClick={()=>{if(isFullscreen)exitFullscreen();navigate('/dashboard');}} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">{isFullscreen?'Exit POS':'Dashboard'}</button></div>
+      </header>
+      <nav className="flex gap-2 sm:hidden"><button onClick={()=>setActiveTab('pos')} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${activeTab==='pos'?'bg-blue-700 text-white':'border bg-white text-slate-600'}`}>Counter</button><button onClick={()=>setActiveTab('history')} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${activeTab==='history'?'bg-blue-700 text-white':'border bg-white text-slate-600'}`}>Bills & returns</button></nav>
 
       {activeTab === 'pos' ? (
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className={`grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,410px)] ${isFullscreen ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>
           {/* Left: Product Search & Selection */}
-          <div className="lg:col-span-7 space-y-4">
+          <div className={`space-y-4 ${mobileView === 'cart' ? 'hidden lg:block' : ''} ${isFullscreen ? 'min-h-0 overflow-y-auto' : ''}`}>
             <ReusableCard padding="md">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <SearchInput
+                  <div className="relative min-w-[200px] flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input ref={searchRef}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search product name, SKU, or barcode..."
-                    className="flex-1 min-w-[200px]"
-                  />
-                  <FilterDropdown
-                    value={categoryFilter}
-                    onChange={setCategoryFilter}
-                    placeholder="All Categories"
-                    options={PRODUCT_CATEGORIES.map((c) => ({
-                      value: c,
-                      label: c,
-                    }))}
-                  />
+                    placeholder="Search products, SKU or barcode · Ctrl+K"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  /></div>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Product categories">
+                  {['', ...PRODUCT_CATEGORIES].map((category) => <button key={category || 'all'} type="button" onClick={() => setCategoryFilter(category)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${categoryFilter===category?'border-blue-700 bg-blue-700 text-white':'border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700'}`}>{category || 'All products'}</button>)}
                 </div>
 
                 <form onSubmit={handleBarcodeSubmit} className="flex items-center gap-2">
@@ -427,19 +486,20 @@ export default function SalesPage() {
               </div>
             </ReusableCard>
 
-            <ReusableCard title="Available Products" padding="md">
-              <div className="grid gap-3 sm:grid-cols-2">
+            <ReusableCard title="Products" subtitle={`${filteredProducts.length} items · tap a product to add`} padding="md">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {filteredProducts.map((product) => (
                   <div
                     key={product.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 hover:border-teal-400 transition-colors"
+                    className="flex min-h-28 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-blue-300 hover:shadow-sm"
                   >
-                    <div className="min-w-0">
+                    <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">{(product.imageUrl||product.image)?<img src={product.imageUrl||product.image} alt="" className="h-full w-full object-cover"/>:<Package size={25}/>}</div><div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-navy-900">
                         {product.name}
                       </p>
+                      <p className="truncate text-[11px] text-slate-500">{product.sku} · {product.variant}</p>
                       <p className="text-xs text-slate-500">
-                        {product.variant} • Stock:{' '}
+                        Stock:{' '}
                         <span
                           className={
                             product.stock <= product.minStock
@@ -454,26 +514,19 @@ export default function SalesPage() {
                         {formatINR(product.sellingPrice)}
                       </p>
                     </div>
-                    <ReusableButton
-                      size="sm"
-                      variant="primary"
-                      icon={Plus}
-                      disabled={product.stock <= 0}
-                      onClick={() => addToCart(product)}
-                    >
-                      Add
-                    </ReusableButton>
+                    <button aria-label={`Add ${product.name} to bill`} disabled={product.stock<=0} onClick={() => addToCart(product)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-blue-700 text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"><Plus size={18}/></button>
                   </div>
                 ))}
+                {!filteredProducts.length&&<p className="col-span-full py-8 text-center text-sm text-slate-500">No matching products. Try another name or category.</p>}
               </div>
             </ReusableCard>
           </div>
 
           {/* Right: Cart, Discount, Payment Labels & Bill Generation */}
-          <div className="lg:col-span-5">
+          <div className={`${mobileView === 'products' ? 'hidden lg:block' : ''} ${isFullscreen ? 'min-h-0 overflow-y-auto' : ''}`}>
             <ReusableCard
-              title="Current Bill"
-              subtitle="Record payment labels only (no gateway)"
+              title={`Current bill · ${nextInvoiceNumber}`}
+              subtitle="Review items and collect payment"
               actions={
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy-900">
                   <ShoppingCart className="h-3.5 w-3.5 text-teal-600" />
@@ -481,19 +534,21 @@ export default function SalesPage() {
                 </span>
               }
             >
-              <div className="space-y-4">
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-slate-600">Customer</label>
+                <select value={selectedCustomerId} onChange={(e)=>selectCustomer(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none"><option value="walk-in">Walk-in customer</option>{INITIAL_CUSTOMERS.map((customer)=><option key={customer.id} value={customer.id}>{customer.name}{customer.phone?` · ${customer.phone}`:''}</option>)}<option value="manual">Enter customer details</option></select>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <input
                     type="text"
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {setCustomerName(e.target.value);setSelectedCustomerId('manual');}}
                     placeholder="Customer Name"
                     className="h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
                   />
                   <input
                     type="text"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => {setCustomerPhone(e.target.value);setSelectedCustomerId('manual');}}
                     placeholder="Phone (optional)"
                     className="h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
                   />
@@ -588,16 +643,16 @@ export default function SalesPage() {
                     <span className="text-slate-500">Included GST</span>
                     <span>{formatINR(totals.tax)}</span>
                   </div>
-                  <div className="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold text-navy-950">
-                    <span>Bill Total</span>
-                    <span>{formatINR(totals.finalTotal)}</span>
+                  <div className="flex items-end justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                    <span>Amount to collect</span>
+                    <span className="text-2xl text-blue-800">{formatINR(totals.finalTotal)}</span>
                   </div>
                 </div>
 
                 {/* Payment Recording Labels */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-slate-700">
-                    Payment Label (Record Only)
+                    Payment method
                   </p>
                   <div className="grid grid-cols-5 gap-1">
                     {['Cash', 'UPI', 'Card', 'Credit', 'Mixed'].map((mode) => (
@@ -643,14 +698,7 @@ export default function SalesPage() {
                   <p className="text-xs font-medium text-rose-600">{posError}</p>
                 )}
 
-                <ReusableButton
-                  variant="accent"
-                  className="w-full"
-                  icon={Receipt}
-                  onClick={handleGenerateBill}
-                >
-                  Issue Bill & Print Preview
-                </ReusableButton>
+                <button type="button" onClick={handleGenerateBill} className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-200"><Receipt size={18}/>Complete sale · {formatINR(totals.finalTotal)}</button>
               </div>
             </ReusableCard>
           </div>
@@ -689,10 +737,13 @@ export default function SalesPage() {
         </ReusableCard>
       )}
 
+      {activeTab === 'pos' && !isFullscreen && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-slate-200 bg-white p-3 shadow-[0_-4px_14px_rgba(15,23,42,0.08)] lg:hidden"><div><p className="text-[11px] text-slate-500">{cart.reduce((sum,item)=>sum+item.qty,0)} items · Amount to collect</p><p className="text-lg font-bold text-slate-900">{formatINR(totals.finalTotal)}</p></div><button onClick={()=>setMobileView(mobileView==='products'?'cart':'products')} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white">{mobileView==='products'?'View bill':'Back to products'}</button></div>}
+
       <InvoicePreviewModal
         invoice={previewInvoice}
         isOpen={Boolean(previewInvoice)}
         onClose={() => setPreviewInvoice(null)}
+        shopName={selectedBusiness?.name}
       />
 
       <ReturnWorkflowModal

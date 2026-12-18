@@ -1,13 +1,19 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
+  Boxes,
+  CalendarClock,
+  Download,
   Edit3,
-  Eye,
+  FileSpreadsheet,
+  History,
+  Package,
   Plus,
+  ScanBarcode,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { INITIAL_PRODUCTS, PRODUCT_CATEGORIES } from '@/mock-data/products';
+import { INITIAL_PRODUCTS } from '@/mock-data/products';
 import {
   INITIAL_BATCHES,
   INITIAL_STOCK_MOVEMENTS,
@@ -15,31 +21,54 @@ import {
 } from '@/mock-data/inventory';
 import { PageHeader, StatusBadge } from '@/components/common';
 import {
-  FilterDropdown,
   Modal,
   ReusableButton,
   ReusableCard,
   SearchInput,
 } from '@/components/ui';
 import { ReusableTable } from '@/components/tables/ReusableTable';
+import { InventoryOverviewCards } from './components/InventoryOverviewCards';
+import {
+  getStockStatus,
+  ProductCatalogueTab,
+} from './components/ProductCatalogueTab';
 import { ProductFormModal } from './components/ProductFormModal';
+import { ProductThumbnail } from './components/ProductThumbnail';
+import { ScanUpdateStockTab } from './components/ScanUpdateStockTab';
+import { BulkImportTab } from './components/BulkImportTab';
 import { formatINR } from '@/utils/formatters';
+import { cn } from '@/utils/cn';
+
+const TABS = [
+  { id: 'products', label: 'Product Catalogue', icon: Package },
+  { id: 'stock', label: 'Stock Movements', icon: History },
+  { id: 'scan', label: 'Scan & Update Stock', icon: ScanBarcode },
+  { id: 'import', label: 'Bulk Import', icon: FileSpreadsheet },
+  { id: 'batches', label: 'Batches, Expiry & Wastage', icon: CalendarClock },
+];
 
 export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState('products');
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState(() =>
+    INITIAL_PRODUCTS.map((p) => ({ ...p, isActive: p.isActive !== false }))
+  );
   const [movements, setMovements] = useState(INITIAL_STOCK_MOVEMENTS);
   const [batches] = useState(INITIAL_BATCHES);
   const [wastage, setWastage] = useState(INITIAL_WASTAGE_RECORDS);
 
-  // Filters
+  // Catalogue Filters
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'in' | 'low' | 'out'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'active' | 'inactive'
 
-  // Modals
+  // Scanner prefill state
+  const [scanPrefillBarcode, setScanPrefillBarcode] = useState('');
+
+  // Modals / Drawers
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
+  const [prefillBarcode, setPrefillBarcode] = useState('');
   const [viewProduct, setViewProduct] = useState(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -64,19 +93,12 @@ export default function InventoryPage() {
     reason: 'Spoilage / Damaged',
   });
 
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      const matchQ =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.barcode.includes(q);
-      const matchCat = !catFilter || p.category === catFilter;
-      const matchLow = !lowStockOnly || p.stock <= p.minStock;
-      return matchQ && matchCat && matchLow;
-    });
-  }, [products, search, catFilter, lowStockOnly]);
+  const computeStatusLabel = (stock, minStock) =>
+    Number(stock) <= 0
+      ? 'Out of Stock'
+      : Number(stock) <= Number(minStock)
+        ? 'Low Stock'
+        : 'Active';
 
   const handleSaveProduct = (data) => {
     if (editTarget) {
@@ -86,7 +108,7 @@ export default function InventoryPage() {
             ? {
                 ...p,
                 ...data,
-                status: data.stock <= data.minStock ? 'Low Stock' : 'Active',
+                status: computeStatusLabel(data.stock, data.minStock),
               }
             : p
         )
@@ -96,12 +118,13 @@ export default function InventoryPage() {
         id: `PRD-${101 + products.length}`,
         velocity: 'Fast',
         ...data,
-        status: data.stock <= data.minStock ? 'Low Stock' : 'Active',
+        status: computeStatusLabel(data.stock, data.minStock),
       };
       setProducts((prev) => [newProd, ...prev]);
     }
     setProductModalOpen(false);
     setEditTarget(null);
+    setPrefillBarcode('');
   };
 
   const handleStockAdjust = (e) => {
@@ -118,7 +141,7 @@ export default function InventoryPage() {
           ? {
               ...p,
               stock: nextStock,
-              status: nextStock <= p.minStock ? 'Low Stock' : 'Active',
+              status: computeStatusLabel(nextStock, p.minStock),
             }
           : p
       )
@@ -139,6 +162,56 @@ export default function InventoryPage() {
     setAdjustOpen(false);
   };
 
+  const handleScannerAdjustment = ({
+    productId,
+    nextStock,
+    delta,
+    reason,
+    reference,
+  }) => {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) return;
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId
+          ? {
+              ...p,
+              stock: nextStock,
+              status: computeStatusLabel(nextStock, p.minStock),
+            }
+          : p
+      )
+    );
+
+    setMovements((prev) => [
+      {
+        id: `MOV-${prev.length + 1}`,
+        date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        productName: prod.name,
+        type: 'Barcode Scan Adjust',
+        branch: prod.warehouse || 'Main Branch',
+        change: delta,
+        balanceAfter: nextStock,
+        reference: `${reason}${reference ? ` (${reference})` : ''}`,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleBulkImportConfirm = (items) => {
+    if (!items.length) return;
+    setProducts((prev) => {
+      const baseIndex = 101 + prev.length;
+      const mapped = items.map((item, idx) => ({
+        ...item,
+        id: `PRD-${baseIndex + idx}`,
+        status: computeStatusLabel(item.stock, item.minStock),
+      }));
+      return [...mapped, ...prev];
+    });
+  };
+
   const handleBranchTransfer = (e) => {
     e.preventDefault();
     const qty = Number(transferForm.qty);
@@ -153,7 +226,7 @@ export default function InventoryPage() {
           ? {
               ...p,
               stock: nextStock,
-              status: nextStock <= p.minStock ? 'Low Stock' : 'Active',
+              status: computeStatusLabel(nextStock, p.minStock),
             }
           : p
       )
@@ -188,7 +261,7 @@ export default function InventoryPage() {
           ? {
               ...p,
               stock: nextStock,
-              status: nextStock <= p.minStock ? 'Low Stock' : 'Active',
+              status: computeStatusLabel(nextStock, p.minStock),
             }
           : p
       )
@@ -207,88 +280,121 @@ export default function InventoryPage() {
     setWastageOpen(false);
   };
 
-  const productColumns = [
-    {
-      key: 'name',
-      header: 'Product Name',
-      render: (r) => (
-        <div>
-          <p className="font-semibold text-navy-900">{r.name}</p>
-          <p className="text-xs text-slate-500">{r.sku} • {r.barcode}</p>
-        </div>
-      ),
-    },
-    { key: 'category', header: 'Category' },
-    { key: 'variant', header: 'Variant' },
-    { key: 'unit', header: 'Unit' },
-    {
-      key: 'purchaseCost',
-      header: 'Cost',
-      align: 'right',
-      render: (r) => formatINR(r.purchaseCost),
-    },
-    {
-      key: 'sellingPrice',
-      header: 'Price',
-      align: 'right',
-      render: (r) => <span className="font-semibold">{formatINR(r.sellingPrice)}</span>,
-    },
-    {
-      key: 'stock',
-      header: 'Stock',
-      align: 'right',
-      render: (r) => (
-        <span className={r.stock <= r.minStock ? 'font-bold text-rose-600' : 'font-semibold text-navy-900'}>
-          {r.stock}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <StatusBadge tone={r.status === 'Low Stock' ? 'danger' : 'success'} dot>
-          {r.status}
-        </StatusBadge>
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      render: (r) => (
-        <div className="inline-flex items-center gap-1">
-          <ReusableButton size="sm" variant="ghost" icon={Eye} onClick={() => setViewProduct(r)}>
-            View
-          </ReusableButton>
-          <ReusableButton
-            size="sm"
-            variant="ghost"
-            icon={Edit3}
-            onClick={() => {
-              setEditTarget(r);
-              setProductModalOpen(true);
-            }}
-          >
-            Edit
-          </ReusableButton>
-        </div>
-      ),
-    },
-  ];
+  const handleDuplicateProduct = (product) => {
+    const copy = {
+      ...product,
+      id: undefined,
+      name: `${product.name} (Copy)`,
+      sku: `${product.sku}-COPY`,
+      barcode: '',
+    };
+    setEditTarget(null);
+    setPrefillBarcode('');
+    // Open drawer pre-populated as a new product? Let's duplicate directly or open edit:
+    // Adding directly to local state is instant and clear:
+    setProducts((prev) => [
+      {
+        ...copy,
+        id: `PRD-${101 + prev.length}`,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleToggleActive = (product) => {
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === product.id ? { ...p, isActive: p.isActive === false } : p
+      )
+    );
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      'ID',
+      'Name',
+      'SKU',
+      'Barcode',
+      'Category',
+      'Variant',
+      'Unit',
+      'Purchase Cost',
+      'Selling Price',
+      'Tax %',
+      'Stock',
+      'Min Stock',
+      'Status',
+    ];
+    const rows = products.map((p) => [
+      p.id,
+      `"${String(p.name).replace(/"/g, '""')}"`,
+      p.sku,
+      p.barcode || '',
+      p.category,
+      `"${String(p.variant || '').replace(/"/g, '""')}"`,
+      p.unit,
+      p.purchaseCost,
+      p.sellingPrice,
+      p.taxRate ?? 0,
+      p.stock,
+      p.minStock,
+      getStockStatus(p),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `inventory-catalogue-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const lowStockAlertCount = useMemo(
+    () => products.filter((p) => Number(p.stock) <= Number(p.minStock)).length,
+    [products]
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Phase 1A: Compact Professional Inventory Header */}
       <PageHeader
         title="Inventory & Stock Control"
-        subtitle="Products, variants, stock adjustments, branch transfers, batches, expiry, and wastage."
+        subtitle="Manage product catalogue, stock levels, barcode adjustments, and bulk imports."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ReusableButton size="sm" variant="secondary" icon={SlidersHorizontal} onClick={() => setAdjustOpen(true)}>
-              Adjust Stock
+            <SearchInput
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (activeTab !== 'products') setActiveTab('products');
+              }}
+              placeholder="Quick search SKU / name..."
+              className="w-full sm:w-52"
+            />
+            <ReusableButton
+              size="sm"
+              variant="ghost"
+              icon={Download}
+              onClick={handleExportCsv}
+            >
+              Export
             </ReusableButton>
-            <ReusableButton size="sm" variant="secondary" icon={ArrowLeftRight} onClick={() => setTransferOpen(true)}>
-              Branch Transfer
+            <ReusableButton
+              size="sm"
+              variant="secondary"
+              icon={FileSpreadsheet}
+              onClick={() => setActiveTab('import')}
+            >
+              Bulk Import
+            </ReusableButton>
+            <ReusableButton
+              size="sm"
+              variant="secondary"
+              icon={ScanBarcode}
+              onClick={() => setActiveTab('scan')}
+            >
+              Scan & Update Stock
             </ReusableButton>
             <ReusableButton
               size="sm"
@@ -296,6 +402,7 @@ export default function InventoryPage() {
               icon={Plus}
               onClick={() => {
                 setEditTarget(null);
+                setPrefillBarcode('');
                 setProductModalOpen(true);
               }}
             >
@@ -305,87 +412,158 @@ export default function InventoryPage() {
         }
       />
 
-      {/* Tabs */}
-      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-        {[
-          { id: 'products', label: 'Product Listing' },
-          { id: 'stock', label: 'Stock Movements & Velocity' },
-          { id: 'batches', label: 'Batches, Expiry & Wastage' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === t.id
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:text-navy-900'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Phase 1B: 5 Inventory Overview Cards */}
+      <InventoryOverviewCards
+        products={products}
+        stockFilter={stockFilter}
+        onSelectStockFilter={(next) => {
+          setStockFilter(next);
+          if (activeTab !== 'products') setActiveTab('products');
+        }}
+      />
+
+      {/* Phase 1C: 5-Tab Inventory Navigation */}
+      <div className="overflow-x-auto pb-1">
+        <div className="inline-flex min-w-full sm:min-w-0 rounded-xl border border-slate-200 bg-white p-1 shadow-card">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap',
+                  active
+                    ? 'bg-navy-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-navy-900'
+                )}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.id === 'products' && lowStockAlertCount > 0 && (
+                  <span
+                    className={cn(
+                      'ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-warning-100 text-warning-800'
+                    )}
+                  >
+                    {lowStockAlertCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {/* Tab 1: Product Catalogue */}
       {activeTab === 'products' && (
-        <ReusableCard
-          padding="none"
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <SearchInput
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, SKU, barcode..."
-                className="w-56"
-              />
-              <FilterDropdown
-                value={catFilter}
-                onChange={setCatFilter}
-                placeholder="All Categories"
-                options={PRODUCT_CATEGORIES.map((c) => ({ value: c, label: c }))}
-              />
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={lowStockOnly}
-                  onChange={(e) => setLowStockOnly(e.target.checked)}
-                  className="h-4 w-4 rounded text-teal-600"
-                />
-                <span>Low Stock Only</span>
-              </label>
-            </div>
-          }
-          title="Product Catalog"
-        >
-          <div className="p-4">
-            <ReusableTable columns={productColumns} data={filteredProducts} />
-          </div>
-        </ReusableCard>
+        <ProductCatalogueTab
+          products={products}
+          search={search}
+          onSearchChange={setSearch}
+          catFilter={catFilter}
+          onCatFilterChange={setCatFilter}
+          stockFilter={stockFilter}
+          onStockFilterChange={setStockFilter}
+          activeFilter={activeFilter}
+          onActiveFilterChange={setActiveFilter}
+          onViewProduct={(p) => setViewProduct(p)}
+          onEditProduct={(p) => {
+            setEditTarget(p);
+            setPrefillBarcode('');
+            setProductModalOpen(true);
+          }}
+          onAdjustStock={(p) => {
+            setAdjustForm((prev) => ({ ...prev, productId: p.id }));
+            setAdjustOpen(true);
+          }}
+          onScanProduct={(p) => {
+            setScanPrefillBarcode(p.barcode || p.sku);
+            setActiveTab('scan');
+          }}
+          onDuplicateProduct={handleDuplicateProduct}
+          onToggleActive={handleToggleActive}
+          onRecordWastage={(p) => {
+            setWastageForm((prev) => ({ ...prev, productId: p.id }));
+            setWastageOpen(true);
+          }}
+          onAddProduct={() => {
+            setEditTarget(null);
+            setPrefillBarcode('');
+            setProductModalOpen(true);
+          }}
+        />
       )}
 
+      {/* Tab 2: Stock Movements (Preserved + Enhanced) */}
       {activeTab === 'stock' && (
         <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-card">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <Boxes className="h-4 w-4 text-navy-700" />
+              <span>
+                Track manual adjustments, POS deductions, goods receipts, and branch stock transfers.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ReusableButton
+                size="sm"
+                variant="secondary"
+                icon={SlidersHorizontal}
+                onClick={() => setAdjustOpen(true)}
+              >
+                Adjust Stock
+              </ReusableButton>
+              <ReusableButton
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeftRight}
+                onClick={() => setTransferOpen(true)}
+              >
+                Branch Transfer
+              </ReusableButton>
+            </div>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <ReusableCard title="Fast-Moving Products" subtitle="High turnover items">
               <ul className="space-y-2 text-xs">
                 {products
                   .filter((p) => p.velocity === 'Fast')
                   .map((p) => (
-                    <li key={p.id} className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <li
+                      key={p.id}
+                      className="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0 last:pb-0"
+                    >
                       <span className="font-medium text-navy-900">{p.name}</span>
-                      <StatusBadge tone="success">{p.stock} {p.unit} left</StatusBadge>
+                      <StatusBadge tone="success">
+                        {p.stock} {p.unit} left
+                      </StatusBadge>
                     </li>
                   ))}
               </ul>
             </ReusableCard>
-            <ReusableCard title="Slow-Moving Products" subtitle="Monitor for clearance or transfer">
+            <ReusableCard
+              title="Slow-Moving Products"
+              subtitle="Monitor for clearance or transfer"
+            >
               <ul className="space-y-2 text-xs">
                 {products
                   .filter((p) => p.velocity === 'Slow')
                   .map((p) => (
-                    <li key={p.id} className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <li
+                      key={p.id}
+                      className="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0 last:pb-0"
+                    >
                       <span className="font-medium text-navy-900">{p.name}</span>
-                      <StatusBadge tone="warning">{p.stock} {p.unit} left</StatusBadge>
+                      <StatusBadge tone="warning">
+                        {p.stock} {p.unit} left
+                      </StatusBadge>
                     </li>
                   ))}
               </ul>
@@ -406,7 +584,13 @@ export default function InventoryPage() {
                     header: 'Qty Change',
                     align: 'right',
                     render: (r) => (
-                      <span className={r.change >= 0 ? 'font-semibold text-teal-700' : 'font-semibold text-rose-600'}>
+                      <span
+                        className={
+                          r.change >= 0
+                            ? 'font-semibold text-teal-700 tabular-nums'
+                            : 'font-semibold text-rose-600 tabular-nums'
+                        }
+                      >
                         {r.change >= 0 ? `+${r.change}` : r.change}
                       </span>
                     ),
@@ -420,6 +604,29 @@ export default function InventoryPage() {
         </div>
       )}
 
+      {/* Tab 3: Scan & Update Stock */}
+      {activeTab === 'scan' && (
+        <ScanUpdateStockTab
+          products={products}
+          initialBarcode={scanPrefillBarcode}
+          onApplyAdjustment={handleScannerAdjustment}
+          onCreateProductWithBarcode={(barcode) => {
+            setEditTarget(null);
+            setPrefillBarcode(barcode);
+            setProductModalOpen(true);
+          }}
+        />
+      )}
+
+      {/* Tab 4: Bulk Import */}
+      {activeTab === 'import' && (
+        <BulkImportTab
+          existingProducts={products}
+          onConfirmImport={handleBulkImportConfirm}
+        />
+      )}
+
+      {/* Tab 5: Batches, Expiry & Wastage (Preserved) */}
       {activeTab === 'batches' && (
         <div className="space-y-5">
           <ReusableCard title="Batch & Expiry Tracking" padding="none">
@@ -435,7 +642,10 @@ export default function InventoryPage() {
                     key: 'status',
                     header: 'Status',
                     render: (r) => (
-                      <StatusBadge tone={r.status === 'Expiring Soon' ? 'warning' : 'success'} dot>
+                      <StatusBadge
+                        tone={r.status === 'Expiring Soon' ? 'warning' : 'success'}
+                        dot
+                      >
                         {r.status}
                       </StatusBadge>
                     ),
@@ -449,7 +659,12 @@ export default function InventoryPage() {
             title="Wastage Records"
             padding="none"
             actions={
-              <ReusableButton size="sm" variant="danger" icon={Trash2} onClick={() => setWastageOpen(true)}>
+              <ReusableButton
+                size="sm"
+                variant="danger"
+                icon={Trash2}
+                onClick={() => setWastageOpen(true)}
+              >
                 Record Wastage
               </ReusableButton>
             }
@@ -466,7 +681,11 @@ export default function InventoryPage() {
                     key: 'costImpact',
                     header: 'Cost Impact',
                     align: 'right',
-                    render: (r) => <span className="font-semibold text-rose-700">{formatINR(r.costImpact)}</span>,
+                    render: (r) => (
+                      <span className="font-semibold text-rose-700 tabular-nums">
+                        {formatINR(r.costImpact)}
+                      </span>
+                    ),
                   },
                 ]}
               />
@@ -475,32 +694,119 @@ export default function InventoryPage() {
         </div>
       )}
 
+      {/* Add / Edit Product Drawer */}
       <ProductFormModal
         isOpen={productModalOpen}
         onClose={() => {
           setProductModalOpen(false);
           setEditTarget(null);
+          setPrefillBarcode('');
         }}
         initialData={editTarget}
+        prefillBarcode={prefillBarcode}
         onSave={handleSaveProduct}
       />
 
-      {/* View Product Detail Modal */}
+      {/* Enhanced View Product Detail Modal */}
       <Modal
         isOpen={Boolean(viewProduct)}
         onClose={() => setViewProduct(null)}
         title={viewProduct?.name}
-        subtitle={viewProduct ? `${viewProduct.sku} • ${viewProduct.category}` : ''}
+        subtitle={
+          viewProduct
+            ? `${viewProduct.sku} • ${viewProduct.category}`
+            : ''
+        }
+        size="md"
+        footer={
+          viewProduct && (
+            <>
+              <ReusableButton
+                size="sm"
+                variant="secondary"
+                onClick={() => setViewProduct(null)}
+              >
+                Close
+              </ReusableButton>
+              <ReusableButton
+                size="sm"
+                icon={Edit3}
+                onClick={() => {
+                  const target = viewProduct;
+                  setViewProduct(null);
+                  setEditTarget(target);
+                  setProductModalOpen(true);
+                }}
+              >
+                Edit Product
+              </ReusableButton>
+            </>
+          )
+        }
       >
         {viewProduct && (
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div><span className="text-xs text-slate-500">Barcode:</span> <p className="font-medium">{viewProduct.barcode}</p></div>
-            <div><span className="text-xs text-slate-500">Variant / Unit:</span> <p className="font-medium">{viewProduct.variant} ({viewProduct.unit})</p></div>
-            <div><span className="text-xs text-slate-500">Purchase Cost:</span> <p className="font-medium">{formatINR(viewProduct.purchaseCost)}</p></div>
-            <div><span className="text-xs text-slate-500">Selling Price:</span> <p className="font-bold text-navy-900">{formatINR(viewProduct.sellingPrice)}</p></div>
-            <div><span className="text-xs text-slate-500">Available Stock:</span> <p className="font-bold">{viewProduct.stock}</p></div>
-            <div><span className="text-xs text-slate-500">Min Stock Alert:</span> <p className="font-medium">{viewProduct.minStock}</p></div>
-            <div className="col-span-2"><span className="text-xs text-slate-500">Description:</span> <p className="text-slate-700">{viewProduct.description || '—'}</p></div>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <ProductThumbnail product={viewProduct} size="lg" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge
+                    tone={
+                      getStockStatus(viewProduct) === 'In Stock'
+                        ? 'success'
+                        : getStockStatus(viewProduct) === 'Low Stock'
+                          ? 'warning'
+                          : 'danger'
+                    }
+                    dot
+                  >
+                    {getStockStatus(viewProduct)}
+                  </StatusBadge>
+                  <span className="text-xs text-slate-500">
+                    {viewProduct.variant} ({viewProduct.unit})
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-xs text-slate-600">
+                  Barcode: {viewProduct.barcode || '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-lg border border-slate-200 p-3">
+                <span className="text-xs text-slate-500">Purchase Cost</span>
+                <p className="mt-0.5 font-semibold text-slate-800 tabular-nums">
+                  {formatINR(viewProduct.purchaseCost)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-navy-200 bg-navy-50/30 p-3">
+                <span className="text-xs text-navy-700">Selling Price</span>
+                <p className="mt-0.5 font-bold text-navy-950 tabular-nums">
+                  {formatINR(viewProduct.sellingPrice)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3">
+                <span className="text-xs text-slate-500">Available Stock</span>
+                <p className="mt-0.5 font-bold text-navy-900 tabular-nums">
+                  {viewProduct.stock} {viewProduct.unit}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3">
+                <span className="text-xs text-slate-500">Min Stock Alert</span>
+                <p className="mt-0.5 font-medium text-slate-700 tabular-nums">
+                  {viewProduct.minStock} {viewProduct.unit}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <span className="text-xs font-medium text-slate-500">
+                Description
+              </span>
+              <p className="mt-1 text-sm text-slate-700">
+                {viewProduct.description || '—'}
+              </p>
+            </div>
           </div>
         )}
       </Modal>
@@ -513,25 +819,59 @@ export default function InventoryPage() {
         size="sm"
         footer={
           <>
-            <ReusableButton size="sm" variant="secondary" onClick={() => setAdjustOpen(false)}>Cancel</ReusableButton>
-            <ReusableButton type="submit" form="adjust-form" size="sm">Apply Adjustment</ReusableButton>
+            <ReusableButton
+              size="sm"
+              variant="secondary"
+              onClick={() => setAdjustOpen(false)}
+            >
+              Cancel
+            </ReusableButton>
+            <ReusableButton type="submit" form="adjust-form" size="sm">
+              Apply Adjustment
+            </ReusableButton>
           </>
         }
       >
         <form id="adjust-form" onSubmit={handleStockAdjust} className="space-y-3 text-sm">
           <div>
             <label className="block text-xs font-medium text-slate-700">Product</label>
-            <select value={adjustForm.productId} onChange={(e) => setAdjustForm((p) => ({ ...p, productId: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3">
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name} (Stock: {p.stock})</option>)}
+            <select
+              value={adjustForm.productId}
+              onChange={(e) =>
+                setAdjustForm((p) => ({ ...p, productId: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} (Stock: {p.stock})
+                </option>
+              ))}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Adjustment Qty (+ or -)</label>
-            <input type="number" value={adjustForm.delta} onChange={(e) => setAdjustForm((p) => ({ ...p, delta: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+            <label className="block text-xs font-medium text-slate-700">
+              Adjustment Qty (+ or -)
+            </label>
+            <input
+              type="number"
+              value={adjustForm.delta}
+              onChange={(e) =>
+                setAdjustForm((p) => ({ ...p, delta: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700">Reason</label>
-            <input type="text" value={adjustForm.reason} onChange={(e) => setAdjustForm((p) => ({ ...p, reason: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+            <input
+              type="text"
+              value={adjustForm.reason}
+              onChange={(e) =>
+                setAdjustForm((p) => ({ ...p, reason: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            />
           </div>
         </form>
       </Modal>
@@ -544,31 +884,71 @@ export default function InventoryPage() {
         size="sm"
         footer={
           <>
-            <ReusableButton size="sm" variant="secondary" onClick={() => setTransferOpen(false)}>Cancel</ReusableButton>
-            <ReusableButton type="submit" form="transfer-form" size="sm">Confirm Transfer</ReusableButton>
+            <ReusableButton
+              size="sm"
+              variant="secondary"
+              onClick={() => setTransferOpen(false)}
+            >
+              Cancel
+            </ReusableButton>
+            <ReusableButton type="submit" form="transfer-form" size="sm">
+              Confirm Transfer
+            </ReusableButton>
           </>
         }
       >
         <form id="transfer-form" onSubmit={handleBranchTransfer} className="space-y-3 text-sm">
           <div>
             <label className="block text-xs font-medium text-slate-700">Product</label>
-            <select value={transferForm.productId} onChange={(e) => setTransferForm((p) => ({ ...p, productId: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3">
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name} (Stock: {p.stock})</option>)}
+            <select
+              value={transferForm.productId}
+              onChange={(e) =>
+                setTransferForm((p) => ({ ...p, productId: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} (Stock: {p.stock})
+                </option>
+              ))}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-medium text-slate-700">From</label>
-              <input value={transferForm.fromBranch} onChange={(e) => setTransferForm((p) => ({ ...p, fromBranch: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+              <input
+                value={transferForm.fromBranch}
+                onChange={(e) =>
+                  setTransferForm((p) => ({ ...p, fromBranch: e.target.value }))
+                }
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">To</label>
-              <input value={transferForm.toBranch} onChange={(e) => setTransferForm((p) => ({ ...p, toBranch: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+              <input
+                value={transferForm.toBranch}
+                onChange={(e) =>
+                  setTransferForm((p) => ({ ...p, toBranch: e.target.value }))
+                }
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+              />
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Transfer Quantity</label>
-            <input type="number" min={1} value={transferForm.qty} onChange={(e) => setTransferForm((p) => ({ ...p, qty: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+            <label className="block text-xs font-medium text-slate-700">
+              Transfer Quantity
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={transferForm.qty}
+              onChange={(e) =>
+                setTransferForm((p) => ({ ...p, qty: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            />
           </div>
         </form>
       </Modal>
@@ -581,25 +961,65 @@ export default function InventoryPage() {
         size="sm"
         footer={
           <>
-            <ReusableButton size="sm" variant="secondary" onClick={() => setWastageOpen(false)}>Cancel</ReusableButton>
-            <ReusableButton type="submit" form="wastage-form" size="sm" variant="danger">Save Wastage</ReusableButton>
+            <ReusableButton
+              size="sm"
+              variant="secondary"
+              onClick={() => setWastageOpen(false)}
+            >
+              Cancel
+            </ReusableButton>
+            <ReusableButton
+              type="submit"
+              form="wastage-form"
+              size="sm"
+              variant="danger"
+            >
+              Save Wastage
+            </ReusableButton>
           </>
         }
       >
         <form id="wastage-form" onSubmit={handleAddWastage} className="space-y-3 text-sm">
           <div>
             <label className="block text-xs font-medium text-slate-700">Product</label>
-            <select value={wastageForm.productId} onChange={(e) => setWastageForm((p) => ({ ...p, productId: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3">
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name} (Stock: {p.stock})</option>)}
+            <select
+              value={wastageForm.productId}
+              onChange={(e) =>
+                setWastageForm((p) => ({ ...p, productId: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} (Stock: {p.stock})
+                </option>
+              ))}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">Quantity Lost</label>
-            <input type="number" min={1} value={wastageForm.qty} onChange={(e) => setWastageForm((p) => ({ ...p, qty: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+            <label className="block text-xs font-medium text-slate-700">
+              Quantity Lost
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={wastageForm.qty}
+              onChange={(e) =>
+                setWastageForm((p) => ({ ...p, qty: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700">Reason</label>
-            <input type="text" value={wastageForm.reason} onChange={(e) => setWastageForm((p) => ({ ...p, reason: e.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3" />
+            <input
+              type="text"
+              value={wastageForm.reason}
+              onChange={(e) =>
+                setWastageForm((p) => ({ ...p, reason: e.target.value }))
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3"
+            />
           </div>
         </form>
       </Modal>

@@ -125,7 +125,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
         className="flex-1 overflow-y-auto scrollbar-thin px-2.5 py-3 space-y-0.5"
       >
         {(isAdminMode ? [{ label: '', items: navItems }] : businessGroups).map((group) => (
-          <div key={group.label || 'admin-navigation'} className="mb-3 last:mb-0">
+          <div key={group.label || 'admin-navigation'} className="mb-3 last:mb-0 space-y-0.5">
             {!isAdminMode && !sidebarCollapsed && <p className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{group.label}</p>}
             {group.items.map((item) => {
               const Icon = item.icon;
