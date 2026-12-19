@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Megaphone,
   Sparkles,
+  Bot,
   Store,
   BarChart3,
   Settings,
@@ -110,6 +111,14 @@ export const BUSINESS_NAVIGATION = [
     path: '/ai-manager',
     icon: Sparkles,
     owner: 'Developer 2',
+    allowedRoles: ['owner', 'manager'],
+  },
+  {
+    id: 'ai-agent',
+    label: 'AI Agent',
+    path: '/ai-agent',
+    icon: Bot,
+    owner: 'Agentic Automation',
     allowedRoles: ['owner', 'manager'],
   },
   {

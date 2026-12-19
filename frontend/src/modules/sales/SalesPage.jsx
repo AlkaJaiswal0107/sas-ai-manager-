@@ -15,9 +15,10 @@ import {
   Store,
   Trash2,
 } from 'lucide-react';
-import { INITIAL_PRODUCTS, PRODUCT_CATEGORIES } from '@/mock-data/products';
+import { PRODUCT_CATEGORIES } from '@/mock-data/products';
 import { INITIAL_INVOICES } from '@/mock-data/invoices';
 import { INITIAL_CUSTOMERS } from '@/mock-data/customers';
+import { useSmartInventory } from '@/app/SmartInventoryContext';
 import { StatusBadge } from '@/components/common';
 import {
   FilterDropdown,
@@ -46,8 +47,14 @@ export default function SalesPage() {
   const [mobileView, setMobileView] = useState('products');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState('walk-in');
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const {
+    products,
+    recordPosSale,
+    recordPosReturn,
+    recordManualMovement,
+  } = useSmartInventory();
   const [invoices, setInvoices] = useState(INITIAL_INVOICES);
+  const [rackVerificationBanner, setRackVerificationBanner] = useState(null);
 
   // POS Search & Cart state
   const [search, setSearch] = useState('');
@@ -311,22 +318,24 @@ export default function SalesPage() {
       })),
     };
 
-    // Deduct stock in local mock state
-    setProducts((prev) =>
-      prev.map((p) => {
-        const line = cart.find((c) => c.productId === p.id);
-        if (!line) return p;
-        const nextStock = Math.max(0, p.stock - line.qty);
-        return {
-          ...p,
-          stock: nextStock,
-          status: nextStock <= p.minStock ? 'Low Stock' : 'Active',
-        };
-      })
-    );
+    // Deduct stock ONCE via SmartInventoryContext & verify against Smart Rack
+    const saleResult = recordPosSale({
+      transactionId: nextInvId,
+      items: newInvoice.items,
+      paymentLabel,
+      branchName: selectedBranchName,
+      user: cashierLabel,
+    });
 
-    setInvoices((prev) => [newInvoice, ...prev]);
-    setPreviewInvoice(newInvoice);
+    if (!saleResult.duplicate) {
+      setInvoices((prev) => [newInvoice, ...prev]);
+      setPreviewInvoice(newInvoice);
+      setRackVerificationBanner({
+        invoiceId: nextInvId,
+        verifications: saleResult.verifications,
+      });
+    }
+
     setCart([]);
     setDiscountPercent(0);
     setPosError('');
@@ -346,19 +355,38 @@ export default function SalesPage() {
           : inv
       )
     );
-    setProducts((prev) =>
-      prev.map((p) => {
-        const addedBack = Number(returnQtys[p.id] || 0);
-        if (!addedBack) return p;
-        const nextStock = p.stock + addedBack;
-        return {
-          ...p,
-          stock: nextStock,
-          status: nextStock <= p.minStock ? 'Low Stock' : 'Active',
-        };
-      })
-    );
+    const returnItems = Object.entries(returnQtys)
+      .filter(([, qty]) => Number(qty) > 0)
+      .map(([productId, qty]) => ({ productId, qty: Number(qty) }));
+    recordPosReturn({
+      transactionId: `RET-${invoiceId}`,
+      items: returnItems,
+      branchName: selectedBranchName,
+      user: cashierLabel,
+      reason: reason || 'Customer Return',
+    });
     setReturnTarget(null);
+  };
+
+  const handleCancelInvoice = (invoice) => {
+    if (invoice.status === 'Cancelled' || invoice.status === 'Returned') return;
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        inv.id === invoice.id ? { ...inv, status: 'Cancelled' } : inv
+      )
+    );
+    (invoice.items || []).forEach((item) => {
+      recordManualMovement({
+        productId: item.productId,
+        type: 'Manual Adjustment',
+        delta: Number(item.qty || 0),
+        branch: selectedBranchName,
+        source: 'POS Bill Cancelled',
+        reference: `CAN-${invoice.id}`,
+        user: cashierLabel,
+        reason: `Cancelled bill ${invoice.id} — stock restored`,
+      });
+    });
   };
 
   const filteredInvoices = useMemo(() => {
@@ -427,15 +455,24 @@ export default function SalesPage() {
           >
             View
           </ReusableButton>
-          {row.status !== 'Returned' && (
-            <ReusableButton
-              size="sm"
-              variant="secondary"
-              icon={RotateCcw}
-              onClick={() => setReturnTarget(row)}
-            >
-              Return
-            </ReusableButton>
+          {row.status === 'Completed' && (
+            <>
+              <ReusableButton
+                size="sm"
+                variant="secondary"
+                icon={RotateCcw}
+                onClick={() => setReturnTarget(row)}
+              >
+                Return
+              </ReusableButton>
+              <ReusableButton
+                size="sm"
+                variant="ghost"
+                onClick={() => handleCancelInvoice(row)}
+              >
+                Cancel
+              </ReusableButton>
+            </>
           )}
         </div>
       ),
@@ -449,6 +486,55 @@ export default function SalesPage() {
         <div className="flex items-center gap-2"><div className="hidden rounded-lg border bg-slate-50 p-1 sm:flex">{[{id:'pos',label:'Counter'},{id:'history',label:`Bills & returns (${invoices.length})`}].map((tab)=><button key={tab.id} onClick={()=>setActiveTab(tab.id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${activeTab===tab.id?'bg-white text-blue-700 shadow-sm':'text-slate-600'}`}>{tab.label}</button>)}</div><button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span className="hidden sm:inline">{isFullscreen?'Exit fullscreen':'Full screen'}</span></button><button onClick={()=>{if(isFullscreen)exitFullscreen();navigate('/dashboard');}} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">{isFullscreen?'Exit POS':'Dashboard'}</button></div>
       </header>
       <nav className="flex gap-2 sm:hidden"><button onClick={()=>setActiveTab('pos')} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${activeTab==='pos'?'bg-blue-700 text-white':'border bg-white text-slate-600'}`}>Counter</button><button onClick={()=>setActiveTab('history')} className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${activeTab==='history'?'bg-blue-700 text-white':'border bg-white text-slate-600'}`}>Bills & returns</button></nav>
+
+      {rackVerificationBanner && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-navy-900">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">
+              Smart Rack Verification for {rackVerificationBanner.invoiceId} (Single POS deduction recorded)
+            </span>
+            <button
+              type="button"
+              onClick={() => setRackVerificationBanner(null)}
+              className="text-indigo-700 underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          {rackVerificationBanner.verifications?.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {rackVerificationBanner.verifications.map((v, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                >
+                  <span className="font-medium">{v.productName}:</span>
+                  <span>
+                    Exp {v.expected} {v.unit} | Rack {v.physical} {v.unit}
+                  </span>
+                  <StatusBadge
+                    tone={
+                      v.status === 'Stock Verified'
+                        ? 'success'
+                        : v.status === 'Device Offline'
+                          ? 'danger'
+                          : 'warning'
+                    }
+                  >
+                    {v.status === 'Stock Variance'
+                      ? `${Math.abs(v.variance)} ${v.unit} Variance`
+                      : v.status}
+                  </StatusBadge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-slate-600">
+              No Smart Rack linked to items in this bill; expected stock updated.
+            </p>
+          )}
+        </div>
+      )}
 
       {activeTab === 'pos' ? (
         <div className={`grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,410px)] ${isFullscreen ? 'min-h-0 flex-1 overflow-hidden' : ''}`}>

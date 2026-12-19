@@ -4,6 +4,8 @@ import {
   MOCK_BUSINESSES,
   ROLE_PRESETS,
 } from '@/mock-data/workspaceContextData';
+import { SmartInventoryProvider } from './SmartInventoryContext';
+import { AiAgentProvider } from './AiAgentContext';
 
 const WorkspaceContext = createContext(null);
 
@@ -66,7 +68,9 @@ export function AppProviders({ children }) {
 
   return (
     <WorkspaceContext.Provider value={value}>
-      {children}
+      <SmartInventoryProvider>
+        <AiAgentProvider>{children}</AiAgentProvider>
+      </SmartInventoryProvider>
     </WorkspaceContext.Provider>
   );
 }

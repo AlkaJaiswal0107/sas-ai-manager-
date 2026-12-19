@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeftRight,
   Boxes,
   CalendarClock,
+  ChefHat,
+  Cpu,
   Download,
   Edit3,
   FileSpreadsheet,
   History,
+  LayoutDashboard,
   Package,
   Plus,
   ScanBarcode,
@@ -14,11 +18,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { INITIAL_PRODUCTS } from '@/mock-data/products';
-import {
-  INITIAL_BATCHES,
-  INITIAL_STOCK_MOVEMENTS,
-  INITIAL_WASTAGE_RECORDS,
-} from '@/mock-data/inventory';
+import { MOVEMENT_TYPES } from '@/mock-data/inventory';
+import { useSmartInventory } from '@/app/SmartInventoryContext';
 import { PageHeader, StatusBadge } from '@/components/common';
 import {
   Modal,
@@ -36,11 +37,19 @@ import { ProductFormModal } from './components/ProductFormModal';
 import { ProductThumbnail } from './components/ProductThumbnail';
 import { ScanUpdateStockTab } from './components/ScanUpdateStockTab';
 import { BulkImportTab } from './components/BulkImportTab';
+import { SmartInventoryOverviewTab } from './components/SmartInventoryOverviewTab';
+import { SmartRackManagementTab } from './components/SmartRackManagementTab';
+import { SmartRackMonitoringTab } from './components/SmartRackMonitoringTab';
+import { RecipeInventoryTab } from './components/RecipeInventoryTab';
 import { formatINR } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
 const TABS = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'products', label: 'Product Catalogue', icon: Package },
+  { id: 'racks', label: 'Smart Racks', icon: Cpu },
+  { id: 'monitoring', label: 'Live Monitoring', icon: Activity },
+  { id: 'recipes', label: 'Recipes', icon: ChefHat },
   { id: 'stock', label: 'Stock Movements', icon: History },
   { id: 'scan', label: 'Scan & Update Stock', icon: ScanBarcode },
   { id: 'import', label: 'Bulk Import', icon: FileSpreadsheet },
@@ -48,13 +57,23 @@ const TABS = [
 ];
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState('products');
-  const [products, setProducts] = useState(() =>
-    INITIAL_PRODUCTS.map((p) => ({ ...p, isActive: p.isActive !== false }))
-  );
-  const [movements, setMovements] = useState(INITIAL_STOCK_MOVEMENTS);
-  const [batches] = useState(INITIAL_BATCHES);
-  const [wastage, setWastage] = useState(INITIAL_WASTAGE_RECORDS);
+  const {
+    products,
+    setProducts,
+    movements,
+    setMovements,
+    batches,
+    wastage,
+    recordWastage,
+  } = useSmartInventory();
+  const [activeTab, setActiveTab] = useState('overview');
+
+  // Stock Movement Filters
+  const [movProductFilter, setMovProductFilter] = useState('');
+  const [movTypeFilter, setMovTypeFilter] = useState('');
+  const [movBranchFilter, setMovBranchFilter] = useState('');
+  const [movUserFilter, setMovUserFilter] = useState('');
+  const [movDateFilter, setMovDateFilter] = useState('');
 
   // Catalogue Filters
   const [search, setSearch] = useState('');
@@ -251,32 +270,11 @@ export default function InventoryPage() {
     e.preventDefault();
     const qty = Number(wastageForm.qty);
     if (qty <= 0) return;
-    const prod = products.find((p) => p.id === wastageForm.productId);
-    if (!prod) return;
-    const nextStock = Math.max(0, prod.stock - qty);
-
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === prod.id
-          ? {
-              ...p,
-              stock: nextStock,
-              status: computeStatusLabel(nextStock, p.minStock),
-            }
-          : p
-      )
-    );
-    setWastage((prev) => [
-      {
-        id: `WST-${prev.length + 1}`,
-        date: new Date().toISOString().slice(0, 10),
-        productName: prod.name,
-        qty,
-        reason: wastageForm.reason,
-        costImpact: qty * prod.purchaseCost,
-      },
-      ...prev,
-    ]);
+    recordWastage({
+      productId: wastageForm.productId,
+      qty,
+      reason: wastageForm.reason,
+    });
     setWastageOpen(false);
   };
 
@@ -460,6 +458,11 @@ export default function InventoryPage() {
         </div>
       </div>
 
+      {/* Tab 0: Smart Inventory Overview */}
+      {activeTab === 'overview' && (
+        <SmartInventoryOverviewTab onSwitchTab={setActiveTab} />
+      )}
+
       {/* Tab 1: Product Catalogue */}
       {activeTab === 'products' && (
         <ProductCatalogueTab
@@ -499,6 +502,15 @@ export default function InventoryPage() {
           }}
         />
       )}
+
+      {/* Smart Rack Management */}
+      {activeTab === 'racks' && <SmartRackManagementTab />}
+
+      {/* Smart Rack Live Monitoring */}
+      {activeTab === 'monitoring' && <SmartRackMonitoringTab />}
+
+      {/* Restaurant Recipe-Based Inventory */}
+      {activeTab === 'recipes' && <RecipeInventoryTab />}
 
       {/* Tab 2: Stock Movements (Preserved + Enhanced) */}
       {activeTab === 'stock' && (
@@ -571,17 +583,63 @@ export default function InventoryPage() {
           </div>
 
           <ReusableCard title="Stock Movement History" padding="none">
-            <div className="p-4">
+            <div className="space-y-3 p-4">
+              <div className="grid gap-2 sm:grid-cols-5">
+                <input
+                  type="text"
+                  placeholder="Filter product..."
+                  value={movProductFilter}
+                  onChange={(e) => setMovProductFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                />
+                <select
+                  value={movTypeFilter}
+                  onChange={(e) => setMovTypeFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+                >
+                  <option value="">All Movement Types</option>
+                  {MOVEMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Filter branch..."
+                  value={movBranchFilter}
+                  onChange={(e) => setMovBranchFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Filter user..."
+                  value={movUserFilter}
+                  onChange={(e) => setMovUserFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                />
+                <input
+                  type="date"
+                  value={movDateFilter}
+                  onChange={(e) => setMovDateFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                />
+              </div>
+
               <ReusableTable
-                data={movements}
+                data={movements.filter((m) => {
+                  const okProd = !movProductFilter || m.productName?.toLowerCase().includes(movProductFilter.toLowerCase());
+                  const okType = !movTypeFilter || m.type === movTypeFilter;
+                  const okBranch = !movBranchFilter || m.branch?.toLowerCase().includes(movBranchFilter.toLowerCase());
+                  const okUser = !movUserFilter || (m.user || '').toLowerCase().includes(movUserFilter.toLowerCase());
+                  const okDate = !movDateFilter || (m.date || '').startsWith(movDateFilter);
+                  return okProd && okType && okBranch && okUser && okDate;
+                })}
                 columns={[
                   { key: 'date', header: 'Date & Time' },
-                  { key: 'productName', header: 'Product' },
-                  { key: 'type', header: 'Movement Type' },
-                  { key: 'branch', header: 'Branch' },
+                  { key: 'productName', header: 'Product', render: (r) => <span className="font-medium text-navy-900">{r.productName}</span> },
+                  { key: 'type', header: 'Type', render: (r) => <StatusBadge tone="neutral">{r.type}</StatusBadge> },
                   {
                     key: 'change',
-                    header: 'Qty Change',
+                    header: 'Qty',
                     align: 'right',
                     render: (r) => (
                       <span
@@ -591,12 +649,22 @@ export default function InventoryPage() {
                             : 'font-semibold text-rose-600 tabular-nums'
                         }
                       >
-                        {r.change >= 0 ? `+${r.change}` : r.change}
+                        {r.change >= 0 ? `+${r.change}` : r.change} {r.unit || ''}
                       </span>
                     ),
                   },
-                  { key: 'balanceAfter', header: 'Balance', align: 'right' },
-                  { key: 'reference', header: 'Reference' },
+                  { key: 'previousStock', header: 'Prev Stock', align: 'right', render: (r) => (r.previousStock ?? '—') },
+                  { key: 'balanceAfter', header: 'New Expected', align: 'right' },
+                  {
+                    key: 'physicalStock',
+                    header: 'Physical',
+                    align: 'right',
+                    render: (r) => (r.physicalStock != null ? `${r.physicalStock} ${r.unit || ''}` : '—'),
+                  },
+                  { key: 'source', header: 'Source', render: (r) => r.source || r.branch },
+                  { key: 'reference', header: 'Txn ID' },
+                  { key: 'user', header: 'User', render: (r) => r.user || 'Staff' },
+                  { key: 'reason', header: 'Reason', render: (r) => r.reason || '—' },
                 ]}
               />
             </div>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
@@ -5,6 +6,9 @@ import {
   Package,
   PackageX,
 } from 'lucide-react';
+import { Modal } from '@/components/ui';
+import { StatusBadge } from '@/components/common';
+import { ReusableTable } from '@/components/tables/ReusableTable';
 import { formatINR } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
@@ -16,6 +20,7 @@ export function InventoryOverviewCards({
   stockFilter = 'all',
   onSelectStockFilter,
 }) {
+  const [detailModal, setDetailModal] = useState(null); // 'units' | 'value' | null
   const totalProducts = products.length;
   const activeCount = products.filter((p) => p.isActive !== false).length;
   const totalUnits = products.reduce((sum, p) => sum + Number(p.stock || 0), 0);
@@ -49,7 +54,7 @@ export function InventoryOverviewCards({
       sublabel: 'Across all categories',
       icon: Boxes,
       iconBg: 'bg-electric-50 text-electric-700 border-electric-200/70',
-      clickable: false,
+      clickable: true,
     },
     {
       id: 'low',
@@ -84,68 +89,157 @@ export function InventoryOverviewCards({
       sublabel: `Retail ${formatINR(inventoryRetailValue)}`,
       icon: IndianRupee,
       iconBg: 'bg-success-50 text-success-700 border-success-200',
-      clickable: false,
+      clickable: true,
     },
   ];
 
+  const handleCardClick = (cardId) => {
+    if (cardId === 'units' || cardId === 'value') {
+      setDetailModal(cardId);
+      return;
+    }
+    if (onSelectStockFilter) {
+      onSelectStockFilter(cardId === stockFilter ? 'all' : cardId);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        const isSelected =
-          card.clickable &&
-          onSelectStockFilter &&
-          ((card.id === 'all' && stockFilter === 'all') ||
-            (card.id === 'low' && stockFilter === 'low') ||
-            (card.id === 'out' && stockFilter === 'out'));
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          const isSelected =
+            ((card.id === 'all' && stockFilter === 'all') ||
+              (card.id === 'low' && stockFilter === 'low') ||
+              (card.id === 'out' && stockFilter === 'out')) &&
+            onSelectStockFilter;
 
-        const Tag = card.clickable && onSelectStockFilter ? 'button' : 'div';
-
-        return (
-          <Tag
-            key={card.id}
-            type={Tag === 'button' ? 'button' : undefined}
-            onClick={
-              Tag === 'button'
-                ? () =>
-                    onSelectStockFilter(
-                      card.id === stockFilter ? 'all' : card.id
-                    )
-                : undefined
-            }
-            className={cn(
-              'group flex items-start justify-between gap-3 rounded-xl border bg-white p-4 text-left shadow-card transition-all',
-              isSelected
-                ? 'border-navy-700 ring-1 ring-navy-700/20'
-                : 'border-slate-200',
-              Tag === 'button' && 'hover:border-navy-300 hover:shadow-card-hover'
-            )}
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500">{card.label}</p>
-              <p
-                className={cn(
-                  'mt-1.5 text-xl font-bold tracking-tight tabular-nums',
-                  card.valueClass || 'text-navy-950'
-                )}
-              >
-                {card.value}
-              </p>
-              <p className="mt-1 truncate text-[11px] text-slate-500">
-                {card.sublabel}
-              </p>
-            </div>
-            <div
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => handleCardClick(card.id)}
               className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
-                card.iconBg
+                'group flex items-start justify-between gap-3 rounded-xl border bg-white p-4 text-left shadow-card transition-all cursor-pointer hover:border-navy-300 hover:shadow-card-hover',
+                isSelected
+                  ? 'border-navy-700 ring-1 ring-navy-700/20'
+                  : 'border-slate-200'
               )}
             >
-              <Icon className="h-4 w-4" />
-            </div>
-          </Tag>
-        );
-      })}
-    </div>
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-slate-500">{card.label}</p>
+                <p
+                  className={cn(
+                    'mt-1.5 text-xl font-bold tracking-tight tabular-nums',
+                    card.valueClass || 'text-navy-950'
+                  )}
+                >
+                  {card.value}
+                </p>
+                <p className="mt-1 truncate text-[11px] text-slate-500">
+                  {card.sublabel}
+                </p>
+              </div>
+              <div
+                className={cn(
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
+                  card.iconBg
+                )}
+              >
+                <Icon className="h-4 w-4" />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Total Stock Units Breakdown Modal */}
+      <Modal
+        isOpen={detailModal === 'units'}
+        onClose={() => setDetailModal(null)}
+        title={`Total Stock Units Breakdown (${totalUnits.toLocaleString('en-IN')})`}
+        size="lg"
+      >
+        <ReusableTable
+          data={products}
+          columns={[
+            { key: 'name', header: 'Product', render: (p) => <span className="font-medium text-navy-900">{p.name}</span> },
+            { key: 'category', header: 'Category' },
+            { key: 'storageLocation', header: 'Location', render: (p) => p.storageLocation || p.warehouse || '—' },
+            {
+              key: 'stock',
+              header: 'Available Stock',
+              align: 'right',
+              render: (p) => <span className="font-semibold tabular-nums">{p.stock} {p.unit}</span>,
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              render: (p) => (
+                <StatusBadge
+                  tone={Number(p.stock) <= 0 ? 'danger' : Number(p.stock) <= Number(p.minStock) ? 'warning' : 'success'}
+                  dot
+                >
+                  {Number(p.stock) <= 0 ? 'Out of Stock' : Number(p.stock) <= Number(p.minStock) ? 'Low Stock' : 'In Stock'}
+                </StatusBadge>
+              ),
+            },
+          ]}
+        />
+      </Modal>
+
+      {/* Inventory Value Breakdown Modal */}
+      <Modal
+        isOpen={detailModal === 'value'}
+        onClose={() => setDetailModal(null)}
+        title={`Inventory Valuation (${formatINR(inventoryCostValue)} Cost / ${formatINR(inventoryRetailValue)} Retail)`}
+        size="xl"
+      >
+        <ReusableTable
+          data={products}
+          columns={[
+            { key: 'name', header: 'Product', render: (p) => <span className="font-medium text-navy-900">{p.name}</span> },
+            {
+              key: 'stock',
+              header: 'Stock',
+              align: 'right',
+              render: (p) => <span className="tabular-nums">{p.stock} {p.unit}</span>,
+            },
+            {
+              key: 'purchaseCost',
+              header: 'Purchase Cost',
+              align: 'right',
+              render: (p) => formatINR(p.purchaseCost),
+            },
+            {
+              key: 'sellingPrice',
+              header: 'Selling Price',
+              align: 'right',
+              render: (p) => formatINR(p.sellingPrice),
+            },
+            {
+              key: 'costValue',
+              header: 'Cost Value',
+              align: 'right',
+              render: (p) => (
+                <span className="font-semibold text-navy-900 tabular-nums">
+                  {formatINR(Number(p.stock || 0) * Number(p.purchaseCost || 0))}
+                </span>
+              ),
+            },
+            {
+              key: 'retailValue',
+              header: 'Retail Value',
+              align: 'right',
+              render: (p) => (
+                <span className="font-semibold text-teal-700 tabular-nums">
+                  {formatINR(Number(p.stock || 0) * Number(p.sellingPrice || 0))}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </Modal>
+    </>
   );
 }

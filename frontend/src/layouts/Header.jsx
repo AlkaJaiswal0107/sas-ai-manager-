@@ -11,6 +11,7 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { useWorkspace } from '@/app/AppProviders';
+import { useSmartInventory } from '@/app/SmartInventoryContext';
 import { BUSINESS_NAVIGATION } from '@/app/navigation';
 import { FilterDropdown } from '@/components/ui/FilterDropdown';
 import { ReusableButton } from '@/components/ui/ReusableButton';
@@ -39,13 +40,27 @@ export function Header({ onOpenMobileMenu }) {
     rolePresets,
   } = useWorkspace();
 
+  const { alerts } = useSmartInventory();
   const isAdminMode = location.pathname.startsWith('/admin');
   const businessOptions = businesses.map((business) => ({ value: business.id, label: business.name }));
   const branchOptions = branches.map((branch) => ({ value: branch.id, label: branch.name }));
   const currentRole = rolePresets.find((role) => role.value === activeRole)?.label || 'Business user';
+
+  const smartNoticeItems = alerts
+    .filter((a) => a.status === 'Open')
+    .filter((a) => selectedBranchId === 'all' || !a.branchId || a.branchId === selectedBranchId)
+    .filter((a) => !a.allowedRoles || a.allowedRoles.includes(activeRole))
+    .slice(0, 5)
+    .map((a) => ({
+      id: a.id,
+      label: a.title,
+      detail: `${a.type} • ${a.detail}`,
+      path: a.path || '/inventory',
+    }));
+
   const noticeItems = [
-    { label: 'Low stock needs review', detail: 'Check inventory alerts', path: '/inventory' },
-    { label: 'Purchase delivery delayed', detail: 'Follow up on an open order', path: '/purchases' },
+    ...smartNoticeItems,
+    { id: 'po-delay', label: 'Purchase delivery delayed', detail: 'Follow up on an open order', path: '/purchases' },
   ].filter((notice) => BUSINESS_NAVIGATION.find((item) => item.path === notice.path)?.allowedRoles.includes(activeRole));
 
   return (
@@ -102,7 +117,7 @@ export function Header({ onOpenMobileMenu }) {
             {openPanel === 'notifications' && (
               <div className="absolute right-0 top-11 z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
                 <p className="px-2 pb-2 text-sm font-semibold text-navy-900">Notifications</p>
-                {noticeItems.length ? noticeItems.map((notice) => <Link key={notice.path} to={notice.path} onClick={() => setOpenPanel('')} className="block rounded-lg px-2 py-2 text-sm text-slate-700 hover:bg-slate-50"><span className="block font-medium">{notice.label}</span><span className="text-xs text-slate-500">{notice.detail}</span></Link>) : <p className="px-2 py-2 text-xs text-slate-500">No notifications available for this role.</p>}
+                {noticeItems.length ? noticeItems.map((notice) => <Link key={notice.id || notice.label} to={notice.path} onClick={() => setOpenPanel('')} className="block rounded-lg px-2 py-2 text-sm text-slate-700 hover:bg-slate-50"><span className="block font-medium">{notice.label}</span><span className="line-clamp-2 text-xs text-slate-500">{notice.detail}</span></Link>) : <p className="px-2 py-2 text-xs text-slate-500">No notifications available for this role.</p>}
               </div>
             )}
           </div>

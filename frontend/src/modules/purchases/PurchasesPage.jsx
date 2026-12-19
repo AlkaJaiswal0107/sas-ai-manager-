@@ -8,11 +8,11 @@ import {
 } from 'lucide-react';
 import { INITIAL_SUPPLIERS } from '@/mock-data/suppliers';
 import {
-  INITIAL_PURCHASE_ORDERS,
   INITIAL_PURCHASE_RETURNS,
   INITIAL_SUPPLIER_INVOICES,
 } from '@/mock-data/purchases';
 import { INITIAL_PRODUCTS } from '@/mock-data/products';
+import { useSmartInventory } from '@/app/SmartInventoryContext';
 import { PageHeader, StatusBadge } from '@/components/common';
 import {
   Modal,
@@ -30,7 +30,7 @@ export default function PurchasesPage() {
   const [startNewPurchase, setStartNewPurchase] = useState(false);
   const [returnInvoiceId, setReturnInvoiceId] = useState('');
   const [suppliers, setSuppliers] = useState(INITIAL_SUPPLIERS);
-  const [orders, setOrders] = useState(INITIAL_PURCHASE_ORDERS);
+  const { purchaseOrders: orders, setPurchaseOrders: setOrders } = useSmartInventory();
   const [supplierInvoices, setSupplierInvoices] = useState(INITIAL_SUPPLIER_INVOICES);
   const [returns, setReturns] = useState(INITIAL_PURCHASE_RETURNS);
   const [stockPreview, setStockPreview] = useState(INITIAL_PRODUCTS);

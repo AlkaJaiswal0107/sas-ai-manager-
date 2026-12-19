@@ -114,6 +114,26 @@ export const INITIAL_INSIGHTS = [
 
 export const INITIAL_RECOMMENDATIONS = [
   {
+    id: 'REC-00A',
+    title: 'Investigate Paneer 250g Smart Rack Variance (Owner Approval Required)',
+    reason: 'Supporting Data: 5 completed Paneer Vegetable plates consumed 1.25 kg (Expected 3.75 kg), but Cold Rack C-01 reads 3.50 kg (-250g variance).',
+    expectedBenefit: 'Suggested Action: Audit kitchen portioning & approve physical reconciliation',
+    priority: 'High',
+    relatedModule: 'Inventory',
+    targetRoute: '/inventory',
+    status: 'Pending',
+  },
+  {
+    id: 'REC-00B',
+    title: 'Reconcile Rice Sack A2 (-1 kg Variance) & Recharge Branch B Rack',
+    reason: 'Supporting Data: Rice Rack A2 shows 24 kg physical vs 25 kg expected; Branch B Tea Shelf (ESP32-HX711-201) is Offline at 16% battery.',
+    expectedBenefit: 'Suggested Action: Verify unrecorded sack sale & recharge/calibrate sensor',
+    priority: 'High',
+    relatedModule: 'Inventory',
+    targetRoute: '/inventory',
+    status: 'Pending',
+  },
+  {
     id: 'REC-01',
     title: 'Reorder Low-Stock Products (Milk 1L, Mustard Oil 1L)',
     reason: 'Current stock is below minimum threshold ahead of evening demand.',

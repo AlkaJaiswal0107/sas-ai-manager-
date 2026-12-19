@@ -4,8 +4,24 @@ import {
   MOCK_CHAT_RESPONSES,
   SUGGESTED_CHAT_QUESTIONS,
 } from '@/mock-data/aiManager';
+import {
+  convertUnitQty,
+  getRackPhysicalKg,
+  useSmartInventory,
+} from '@/app/SmartInventoryContext';
 import { ReusableButton, ReusableCard } from '@/components/ui';
 import { StatusBadge } from '@/components/common';
+
+const INVENTORY_PROMPTS = [
+  'Which products are running low?',
+  'Which ingredients need replenishment?',
+  'How much stock is available?',
+  "What is today's ingredient consumption?",
+  'Which products have unexplained stock differences?',
+  'How much should I purchase?',
+  'Which ingredients are being wasted?',
+  'How many plates can be prepared with current ingredients?',
+];
 
 const WELCOME_MSG = {
   id: 'msg-welcome',
@@ -18,9 +34,94 @@ const WELCOME_MSG = {
  * Interactive Demo AI Business Chat Assistant using predefined mock responses.
  */
 export function AiAssistantTab({ onLogActivity }) {
+  const { products, racks, recipes, movements, wastage, thresholds } = useSmartInventory();
   const [messages, setMessages] = useState([WELCOME_MSG]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+
+  const answerInventoryQuery = (q) => {
+    const lower = q.toLowerCase();
+    const lowProducts = products.filter((p) => Number(p.stock) <= Number(p.minStock));
+    if (lower.includes('running low') || lower.includes('low stock')) {
+      return lowProducts.length
+        ? `Low-stock products (${lowProducts.length}): ${lowProducts
+            .map((p) => `${p.name} (${p.stock}/${p.minStock} ${p.unit})`)
+            .join(', ')}. Owner approval is required before creating a Purchase Order.`
+        : 'All products are currently above their minimum stock levels.';
+    }
+    if (lower.includes('replenishment')) {
+      const lowIng = products.filter(
+        (p) =>
+          (p.category === 'Kitchen Ingredients' || p.category === 'Dairy') &&
+          Number(p.stock) <= Number(p.minStock) * 1.5
+      );
+      return lowIng.length
+        ? `Ingredients needing replenishment attention: ${lowIng
+            .map((p) => `${p.name} (${p.stock} ${p.unit} left, min ${p.minStock} ${p.unit})`)
+            .join('; ')}.`
+        : 'All kitchen ingredients have healthy buffer stock.';
+    }
+    if (lower.includes('how much stock is available')) {
+      return `Available stock summary (${products.length} SKUs): ${products
+        .slice(0, 6)
+        .map((p) => `${p.name}: ${p.stock} ${p.unit}`)
+        .join(' | ')}...`;
+    }
+    if (lower.includes('ingredient consumption')) {
+      const recipeMoves = movements.filter((m) => m.type === 'Recipe Consumption');
+      return recipeMoves.length
+        ? `Today's recipe ingredient consumption: ${recipeMoves
+            .map((m) => `${m.productName} (${Math.abs(m.change)} ${m.unit || ''} via ${m.reference})`)
+            .join('; ')}.`
+        : 'No recipe consumption recorded today.';
+    }
+    if (lower.includes('unexplained') || lower.includes('differences') || lower.includes('variance')) {
+      const diffs = racks
+        .filter((r) => r.isActive && r.status !== 'Offline')
+        .map((r) => {
+          const prod = products.find((p) => p.id === r.productId);
+          const exp = r.expectedOverrideKg ?? Number(prod?.stock || 0);
+          const phys = getRackPhysicalKg(r);
+          const diff = Number((phys - exp).toFixed(2));
+          return { rackName: r.rackName, productName: r.productName, exp, phys, diff, unit: r.unit };
+        })
+        .filter((d) => Math.abs(d.diff) > Number(thresholds.varianceToleranceKg || 0.2));
+      return diffs.length
+        ? `Unexplained stock differences detected on Smart Racks: ${diffs
+            .map((d) => `${d.productName} (${d.rackName}): Expected ${d.exp} ${d.unit}, Physical ${d.phys} ${d.unit} [Variance ${d.diff} ${d.unit}]`)
+            .join('; ')}.`
+        : 'All online Smart Racks match expected stock within tolerance.';
+    }
+    if (lower.includes('how much should i purchase')) {
+      const suggestions = lowProducts.map(
+        (p) => `${p.name}: suggest +${Math.max(5, (p.maxStock || 20) - p.stock)} ${p.unit}`
+      );
+      return suggestions.length
+        ? `Suggested purchase quantities (requires Owner Approval): ${suggestions.join('; ')}.`
+        : 'No urgent purchases needed right now.';
+    }
+    if (lower.includes('wasted')) {
+      return wastage.length
+        ? `Recent wastage records: ${wastage
+            .map((w) => `${w.productName} (${w.qty} units — ${w.reason}, ₹${w.costImpact})`)
+            .join('; ')}.`
+        : 'No wastage recorded.';
+    }
+    if (lower.includes('how many plates')) {
+      const summaries = recipes.map((r) => {
+        let minP = Infinity;
+        r.ingredients.forEach((ing) => {
+          const prod = products.find((p) => p.id === ing.productId);
+          const req = convertUnitQty(ing.qtyPerServing, ing.unit, prod?.unit || 'kg');
+          const avail = Number(prod?.stock || 0);
+          if (req > 0) minP = Math.min(minP, Math.floor(avail / req));
+        });
+        return `${r.dishName}: ${minP === Infinity ? 0 : minP} plates`;
+      });
+      return `Theoretical production capacity with current stock: ${summaries.join('; ')}.`;
+    }
+    return null;
+  };
 
   const sendQuestion = (questionText) => {
     const q = questionText.trim();
@@ -39,8 +140,9 @@ export function AiAssistantTab({ onLogActivity }) {
 
     setTimeout(() => {
       const matched =
+        answerInventoryQuery(q) ||
         MOCK_CHAT_RESPONSES[q] ||
-        `Demo Response for "${q}": Based on sample store records, Main Branch sales are ₹15,000 (50 orders) and Branch B sales are ₹10,000 (35 orders), with 3 low-stock alerts and ₹3,400 in customer dues.`;
+        `Demo Response for "${q}": Based on live frontend store state, ${products.length} SKUs are tracked across ${racks.length} Smart Racks, with ${products.filter((p) => Number(p.stock) <= Number(p.minStock)).length} low-stock item(s).`;
 
       const aiMsg = {
         id: `a-${Date.now()}`,
@@ -76,7 +178,7 @@ export function AiAssistantTab({ onLogActivity }) {
           actions={<StatusBadge tone="info">Demo Only</StatusBadge>}
         >
           <div className="space-y-2">
-            {SUGGESTED_CHAT_QUESTIONS.map((q) => (
+            {[...INVENTORY_PROMPTS, ...SUGGESTED_CHAT_QUESTIONS].map((q) => (
               <button
                 key={q}
                 type="button"

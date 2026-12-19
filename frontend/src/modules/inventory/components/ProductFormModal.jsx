@@ -13,7 +13,11 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { PRODUCT_CATEGORIES } from '@/mock-data/products';
+import {
+  PRODUCT_CATEGORIES,
+  PRODUCT_UNITS,
+  TRACKING_METHODS,
+} from '@/mock-data/products';
 import { ReusableButton } from '@/components/ui';
 import { ProductThumbnail } from './ProductThumbnail';
 import { formatINR } from '@/utils/formatters';
@@ -38,13 +42,18 @@ const EMPTY = {
   mrp: '',
   taxRate: 5,
   minStock: 5,
+  maxStock: 50,
   stock: 0,
+  openingStock: 0,
+  supplier: '',
+  storageLocation: 'Main Shelf',
+  trackingMethod: 'POS-based inventory',
   warehouse: 'Main Branch',
   velocity: 'Fast',
   isActive: true,
 };
 
-const UNITS = ['pcs', 'kg', 'g', 'L', 'ml', 'bag', 'box', 'pack'];
+const UNITS = PRODUCT_UNITS;
 const BRANCHES = ['Main Branch', 'Branch B', 'Central Warehouse'];
 
 /**
@@ -719,6 +728,59 @@ export function ProductFormModal({
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Maximum Stock Level
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.maxStock}
+                  onChange={setField('maxStock')}
+                  className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Supplier
+                </label>
+                <input
+                  type="text"
+                  value={form.supplier}
+                  onChange={setField('supplier')}
+                  placeholder="e.g. Mahajan Traders"
+                  className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Storage Location / Rack
+                </label>
+                <input
+                  type="text"
+                  value={form.storageLocation}
+                  onChange={setField('storageLocation')}
+                  placeholder="e.g. Rack A-01"
+                  className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Inventory Tracking Method
+              </label>
+              <select
+                value={form.trackingMethod}
+                onChange={setField('trackingMethod')}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              >
+                {TRACKING_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {method}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Informational Stock Preview */}

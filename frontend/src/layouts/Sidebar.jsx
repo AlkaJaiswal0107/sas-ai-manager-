@@ -28,7 +28,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }) {
   const businessGroups = [
     { label: 'Daily work', ids: ['overview', 'sales', 'orders'] },
     { label: 'Manage your shop', ids: ['inventory', 'purchases', 'customers', 'finance', 'staff'] },
-    { label: 'Grow your business', ids: ['communication', 'marketing', 'ai-manager', 'categories', 'reports', 'settings'] },
+    { label: 'Grow your business', ids: ['communication', 'marketing', 'ai-manager', 'ai-agent', 'categories', 'reports', 'settings'] },
   ].map((group) => ({ ...group, items: navItems.filter((item) => group.ids.includes(item.id)) })).filter((group) => group.items.length);
 
   const handleModeSwitch = (targetMode) => {

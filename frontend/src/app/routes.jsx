@@ -27,6 +27,7 @@ const OrdersPage = lazy(() => import('@/modules/orders/OrdersPage'));
 const CommunicationPage = lazy(() => import('@/modules/communication/CommunicationPage'));
 const MarketingPage = lazy(() => import('@/modules/marketing/MarketingPage'));
 const AiManagerPage = lazy(() => import('@/modules/ai-manager/AiManagerPage'));
+const AiAgentPage = lazy(() => import('@/modules/ai-agent/AiAgentPage'));
 const CategoriesPage = lazy(() => import('@/modules/categories/CategoriesPage'));
 
 /**
@@ -51,6 +52,7 @@ export function AppRoutes() {
         <Route path="/communication" element={<CommunicationPage />} />
         <Route path="/marketing" element={<MarketingPage />} />
         <Route path="/ai-manager" element={<AiManagerPage />} />
+        <Route path="/ai-agent" element={<AiAgentPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
